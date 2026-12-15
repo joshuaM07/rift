@@ -1,0 +1,26 @@
+# RIFT RIOT
+
+[Play Paradise Lost](https://rift-riot.joshapps.workers.dev/) · Bend reality. Break everything.
+
+Pick a pilot and power, create a room, copy the invite, then start. Classic and Total Mayhem last 210 seconds or 15 KOs. Practice runs locally with faster drops. No login.
+
+| Action | Desktop | Landscape touch |
+| --- | --- | --- |
+| Move / thrust | A/D or arrows, hold Space | Left stick, push up or hold Jet |
+| Fire | Aim and hold mouse | Drag right stick |
+| Swap primary / pickup | E or wheel | Swap |
+| Power | Q | Power |
+
+Blink follows aim. Reversal reflects projectiles up to twice and blocks sniper beams. Overdrive grants boosted flight. Shoot to end spawn protection. KOs from falls or self-damage go to the most recent attacker within four seconds. Otherwise no credit. The previous attacker can earn an assist.
+
+## Run and ship
+
+Use Node 24. Run `npm ci`, `npm test`, then `npm run dev`. Open http://127.0.0.1:8787. Restart after editing the client. With the server running, use separate terminals for `node tests/load.mjs` and `node tests/match.mjs`. For browser QA install Python Playwright and set CHROME to your Chromium executable. Run `python tests/browser.py` and `python tests/mobile.py`.
+
+Run `npx wrangler login`, verify the account with `npx wrangler whoami`, then `npm run deploy`. The config deploys Workers Static Assets and a SQLite-backed Room class. Increment the cache key in public/sw.js for client releases. Close old tabs before testing updates.
+
+## Architecture
+
+TypeScript + Vite. Canvas 2D renders layered procedural pilots, terrain and effects over an original generated WebP landscape. Web Audio synthesizes the soundtrack and cues. No runtime asset services. The Worker owns one authoritative Durable Object per room, 20 Hz simulation, 10 Hz snapshots and ordered crater edits. A 400 × 220 occupancy grid uses 88 KB per simulation. In-memory reconnect tokens reserve a seat for 30 seconds. A Worker restart can expire the match.
+
+[Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) lists 100k requests and 13k GB-s daily on Free. Eight clients at 20 inputs/s for 210 s send 33,600 messages, about 1,680 billable request equivalents plus connections. At 128 MB that match uses about 26.25 GB-s before lobby time. Idle connected rooms also count toward duration. The account shares limits across projects. Keep this a friends-only playtest.

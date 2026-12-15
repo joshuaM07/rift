@@ -1,0 +1,21 @@
+{
+  "name": "rift",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "build": "tsc && vite build",
+    "dev": "npm run build && wrangler dev",
+    "test": "node --test tests/game.mjs",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "wrangler": "^4.173.1",
+    "ws": "^8.23.2"
+  }
+}

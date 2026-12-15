@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover"
+  /><link rel="manifest" href="/app.webmanifest" /><meta
+    name="theme-color"
+    content="#16122c"
+  /><title>Rift Riot • Paradise Lost</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #16122c url(/sky.webp) center/cover fixed;
+      color: white;
+      font: bold 16px system-ui;
+      text-align: center;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100dvh;
+      touch-action: none;
+      cursor: crosshair;
+    }
+    main {
+      position: absolute;
+      inset: 0;
+      overflow: auto;
+      background: linear-gradient(100deg, #130e31bb, #16103633);
+      display: grid;
+      place-items: center;
+    }
+    section {
+      width: min(400px, 96vw);
+      padding: 22px;
+      background: #12142df5;
+      border: 2px solid #ffffff47;
+      border-radius: 26px;
+      box-shadow: 0 14px 60px #10032770;
+      margin: 14px;
+    }
+    h1 {
+      font: italic 1000 64px/0.95 system-ui;
+      letter-spacing: -3px;
+      margin: 0;
+      text-shadow: 0 5px #7134db;
+      transform: rotate(-4deg);
+    }
+    b {
+      color: #6affed;
+    }
+    small {
+      font-size: 11px;
+      letter-spacing: 2px;
+      color: #a7b5dc;
+    }
+    p {
+      margin: 12px 0;
+    }
+    input,
+    button,
+    select {
+      font: inherit;
+      color: white;
+      border: 0;
+      border-radius: 12px;
+      background: #303455;
+      padding: 13px;
+      margin: 4px 0;
+      width: 100%;
+    }
+    button {
+      cursor: pointer;
+      background: #ffd34e;
+      color: #221638;
+      font-weight: 900;
+      box-shadow: inset 0 -4px #67204036;
+    }
+    button:hover {
+      filter: brightness(1.12);
+    }
+    .alt {
+      background: #384068;
+      color: white;
+    }
+    div {
+      display: flex;
+      gap: 6px;
+    }
+    #palette button {
+      height: 28px;
+    }
+    #msg {
+      position: fixed;
+      top: 12%;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #161431df;
+      border-radius: 16px;
+      pointer-events: none;
+      padding: 6px 14px;
+    }
+    #msg:empty,
+    [hidden] {
+      display: none !important;
+    }
+
+    #settings {
+      position: fixed;
+      right: 14px;
+      top: 10px;
+      width: 42px;
+      padding: 10px;
+      border-radius: 50%;
+      background: #181932de;
+      color: white;
+    }
+    dialog {
+      color: white;
+      border: none;
+      background: #17162e;
+      border-radius: 20px;
+      width: min(94vw, 340px);
+    }
+    dialog label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px;
+    }
+    dialog input {
+      width: 50%;
+      accent-color: #45eeff;
+    }
+    #pads {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: none;
+      user-select: none;
+    }
+    #pads i {
+      position: absolute;
+      width: 92px;
+      height: 92px;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      border: 2px solid #ffffff99;
+      border-radius: 50%;
+      background: #14173466;
+      display: grid;
+      place-items: center;
+      font: 900 11px system-ui;
+    }
+    #pads i:nth-child(n + 3) {
+      width: 54px;
+      height: 54px;
+      background: #141734bf;
+    }
+    #pads i:first-child {
+      left: max(24px, env(safe-area-inset-left));
+    }
+    #pads i:nth-child(2) {
+      right: max(24px, env(safe-area-inset-right));
+    }
+    #pads i:nth-child(3) {
+      left: 126px;
+    }
+    #pads i:nth-child(4) {
+      right: 126px;
+    }
+    #pads i:nth-child(5) {
+      right: 45px;
+      bottom: 118px;
+    }
+    @media (pointer: coarse) {
+      main[hidden] ~ #pads {
+        display: block;
+      }
+    }
+    @media (orientation: portrait) {
+      main[hidden] ~ #pads:after {
+        content: "Rotate to landscape ↻";
+        position: absolute;
+        top: 28%;
+        left: 10%;
+        width: 80%;
+        padding: 12px 0;
+        background: #171631df;
+        border-radius: 18px;
+      }
+    }
+    @media (max-height: 480px) {
+      section {
+        padding: 12px;
+        margin: 4px;
+        width: 490px;
+      }
+      h1 {
+        font-size: 42px;
+        letter-spacing: -2px;
+      }
+      p {
+        margin: 4px;
+      }
+      button,
+      input,
+      select {
+        padding: 7px;
+      }
+    }
+  </style>
+  <canvas></canvas>
+  <main>
+    <section>
+      <h1>RIFT  <b>RIOT</b></h1>
+      <p><small>BEND REALITY. BREAK EVERYTHING.</small></p>
+      <article id="home">
+        <input id="nick" placeholder="Pilot name" maxlength="14" />
+        <div id="palette"></div>
+        <select id="power">
+          <option>Blink · teleport toward aim</option>
+          <option>Reversal · reflect shots, block sniper</option>
+          <option>Overdrive · unlimited thrust burst</option></select
+        ><button id="create">Create private room</button>
+        <div>
+          <input id="code" maxlength="10" placeholder="Room code" /><button
+            id="join"
+            class="alt"
+          >
+            Join room
+          </button>
+        </div>
+        <button class="alt" id="solo">Solo practice</button>
+      </article>
+      <article id="room" hidden>
+        <p id="heading"></p>
+        <button id="share" class="alt"></button>
+        <p id="list"></p>
+        <select id="mode">
+          <option>Classic Riot</option>
+          <option>Total Mayhem</option></select
+        ><button id="start">Launch</button
+        ><button class="alt" onclick="location.href = '/'">Leave</button>
+      </article>
+      <p><small>PARADISE LOST　 /　 01</small></p>
+    </section>
+  </main>
+  <aside id="pads">
+    <i>MOVE ↑ JET</i><i>AIM + FIRE</i><i>JET</i><i>POWER</i><i>SWAP</i>
+  </aside>
+  <button aria-label="Settings" id="settings">⚙</button>
+  <dialog id="prefs">
+    <strong>Flight deck</strong>
+    <p>
+      A/D move • Space jet • Mouse fire<br />E swap • Q power • Aim to blink
+    </p>
+    <label>Master<input id="master" type="range" value="70" /></label
+    ><label>Effects<input id="sfx" type="range" value="80" /></label
+    ><label>Music<input id="music" type="range" value="20" /></label>
+    <label>Reduced motion<input id="still" type="checkbox" /></label
+    ><label>Reduced flashes<input id="dim" type="checkbox" /></label
+    ><label>Shake<input id="shake" type="checkbox" checked /></label
+    ><label>Low effects<input id="low" type="checkbox" /></label
+    ><button onclick="prefs.close()">Done</button
+    ><button class="alt" onclick="location.href = '/'">Exit to lobby</button>
+  </dialog>
+  <span id="msg"></span>
+  <script type="module" src="/client.ts"></script>
+</html>

@@ -1,0 +1,207 @@
+declare const files: Record<string, [string, string]>;
+import { Game, idle, player } from "./game.ts";
+declare const WebSocketPair: any;
+export default {
+  async fetch(req: Request, env: any) {
+    const url = new URL(req.url);
+    if (typeof files !== "undefined" && ["GET", "HEAD"].includes(req.method)) {
+      const asset = files[url.pathname === "/" ? "/index.html" : url.pathname];
+      if (Array.isArray(asset))
+        return new Response(
+          req.method === "HEAD"
+            ? null
+            : Uint8Array.from(atob(asset[0]), (c) => c.charCodeAt(0)),
+          {
+            headers: { "Content-Type": asset[1], "Cache-Control": "no-cache" },
+          },
+        );
+    }
+    if (req.headers.get("Origin") !== url.origin)
+      return new Response(null, { status: 403 });
+    if (
+      !(
+        await env.LIMIT.limit({
+          key: req.headers.get("CF-Connecting-IP") || "local",
+        })
+      ).success
+    )
+      return new Response(null, { status: 429 });
+    if (url.pathname === "/new" && req.method === "POST")
+      return new Response(
+        crypto.randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase(),
+      );
+    if (
+      !/^\/r\/[A-F0-9]{10}$/.test(url.pathname) ||
+      req.headers.get("Upgrade") !== "websocket"
+    )
+      return new Response(null, { status: 404 });
+    return env.ROOM.get(env.ROOM.idFromName(url.pathname)).fetch(req);
+  },
+};
+export class Room {
+  game = new Game();
+  peers = new Map<number, WebSocket>();
+  tokens = new Map<string, number>();
+  timer = 0;
+  next = 1;
+  last = 0;
+  fetch() {
+    const [client, ws] = Object.values(new WebSocketPair()) as any[];
+    ws.accept();
+    let id = 0,
+      count = 0,
+      at = Date.now(),
+      seen = at;
+    const g = this.game;
+    const timer = setTimeout(() => {
+      if (!id) ws.close(4000, "Join timeout");
+    }, 15000);
+    ws.addEventListener("message", ({ data }: MessageEvent) => {
+      if (Date.now() - at > 1000) {
+        count = 0;
+        at = Date.now();
+      }
+      if (++count > 45 || typeof data !== "string" || data.length > 512)
+        return ws.close(4001, "Bad request");
+      let m;
+      try {
+        m = JSON.parse(data);
+      } catch {
+        return ws.close(4001, "Bad JSON");
+      }
+      if (!m || m.version !== 1) return ws.close(4001, "Update required");
+      if (!id) {
+        if (
+          m.type !== "join" ||
+          typeof m.name !== "string" ||
+          !m.name.trim() ||
+          !Number.isInteger(m.c) ||
+          m.c < 0 ||
+          m.c > 7 ||
+          ![0, 1, 2].includes(m.power)
+        )
+          return ws.close(4001, "Invalid pilot");
+        const old = this.tokens.get(m.token);
+        if (!old && g.ps.length >= 8) return ws.close(4002, "Room full");
+        if (!old && m.token) return ws.close(4003, "Room expired • rejoin");
+        const token = old ? m.token : crypto.randomUUID();
+        id = old || this.next++;
+        this.tokens.set(token, id);
+        const prior = this.peers.get(id);
+        this.peers.set(id, ws);
+        prior?.close(4004, "Connected elsewhere");
+        if (old) g.ps.find((p) => p.id === id)!.online = true;
+        else {
+          const p = player(id, m.name.trim().slice(0, 14), m.c, m.power);
+          g.ps.push(p);
+          g.spawn(p);
+        }
+        if (!this.peers.has(g.host)) g.host = id;
+        ws.send(JSON.stringify({ id, token }));
+        this.sync(ws);
+        this.send();
+        this.run();
+        return;
+      }
+      if (this.peers.get(id) !== ws) return;
+      if (m.type === "start" && id === g.host && g.phase !== 1) {
+        g.mode = m.mode === 1 ? 1 : 0;
+        g.start();
+        for (const w of this.peers.values()) this.sync(w);
+        this.run();
+      } else if (m.type === "sync" && Date.now() - seen > 200) {
+        this.sync(ws);
+        seen = Date.now();
+      } else if (m.type === "input" && g.phase === 1) {
+        const prev = g.inputs.get(id);
+        if (
+          !Number.isSafeInteger(m.n) ||
+          m.n <= (prev?.n ?? 0) ||
+          !Number.isFinite(m.a) ||
+          Math.abs(m.a) > 4 ||
+          !Number.isFinite(m.d) ||
+          Math.abs(m.d) > 1 ||
+          [m.j, m.f, m.e, m.q].some((b) => typeof b !== "boolean")
+        )
+          return;
+        g.inputs.set(id, {
+          n: m.n,
+          d: m.d,
+          a: m.a,
+          j: m.j,
+          f: m.f,
+          e: m.e || !!prev?.e,
+          q: m.q || !!prev?.q,
+        });
+        seen = Date.now();
+      }
+    });
+    const expire = setTimeout(() => ws.close(4005, "Room time limit"), 3600000);
+    const stale = setInterval(() => {
+      if (Date.now() - seen > 450) g.inputs.delete(id);
+    }, 250);
+    ws.addEventListener("close", () => {
+      clearTimeout(expire);
+      clearInterval(stale);
+      clearTimeout(timer);
+      if (this.peers.get(id) !== ws) return;
+      this.peers.delete(id);
+      g.inputs.delete(id);
+      g.ps.find((p) => p.id === id)!.online = false;
+      if (id === g.host) g.host = this.peers.keys().next().value || 0;
+      this.send();
+      if (!this.peers.size) {
+        clearInterval(this.timer);
+        this.timer = 0;
+      }
+      setTimeout(() => {
+        if (!this.peers.has(id)) {
+          g.ps = g.ps.filter((p) => p.id !== id);
+          for (const [k, v] of this.tokens) if (v === id) this.tokens.delete(k);
+          if (!g.ps.length) {
+            g.phase = 0;
+            g.edits = [];
+            g.l = new Game().l;
+          }
+          this.send();
+        }
+      }, 30000);
+    });
+    return new Response(null, {
+      status: 101,
+      webSocket: client,
+    } as ResponseInit);
+  }
+  sync(w: WebSocket) {
+    w.send(JSON.stringify({ ...this.game.state(), full: this.game.edits }));
+  }
+  send() {
+    const g = this.game;
+    const msg = JSON.stringify({
+      ...g.state(),
+      events: g.events,
+      ops: g.edits.slice(this.last),
+    });
+    this.last = g.edits.length;
+    g.events = [];
+    for (const w of this.peers.values()) if (w.readyState === 1) w.send(msg);
+  }
+  run() {
+    if (this.timer || this.game.phase !== 1) return;
+    this.last = this.game.edits.length;
+    let due = Date.now() + 50;
+    this.timer = setInterval(() => {
+      const now = Date.now();
+      due = Math.max(now - 100, due);
+      while (now >= due && this.game.phase === 1) {
+        this.game.step();
+        due += 50;
+        if (!(this.game.t % 2) || Number(this.game.phase) === 2) this.send();
+      }
+      if (this.game.phase !== 1) {
+        clearInterval(this.timer);
+        this.timer = 0;
+      }
+    }, 50);
+  }
+}
