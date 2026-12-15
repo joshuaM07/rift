@@ -1,3 +1,4 @@
+import { W, H } from "./world.ts";
 import type { Game, Input, Pilot } from "./game.ts";
 
 const names = ["Miso", "Hex", "Toast", "Boba", "Zip", "Gizmo", "Pip"];
@@ -30,6 +31,12 @@ export class Brain {
           distance,
           rank:
             distance -
+            (p.id === g.ps.find((pilot) => pilot.bot)?.id &&
+            !o.bot &&
+            t < 180 &&
+            distance < 1600
+              ? 680
+              : 0) -
             (o.id === g.crown ? 750 : 0) +
             (o.safe ? 180 : 0) -
             (o.id === this.target ? 80 : 0),
@@ -43,6 +50,7 @@ export class Brain {
       .filter(
         (b) =>
           !b.wait &&
+          g.l.visible(p, b) &&
           b.g !== 6 &&
           p.g < 4 &&
           range(b, p) < (b.g >= 4 ? 690 : 230) &&
@@ -85,16 +93,16 @@ export class Brain {
     if (!g.l.clear(p.x, p.y - 26) && dy < 0) dx = zig * 145;
     if (hazard) {
       dx = (p.x < hazard.x ? -1 : 1) * 400;
-      if (p.x < 100 || p.x > 6300) dx = 3200 - p.x;
+      if (p.x < 100 || p.x > W - 100) dx = W / 2 - p.x;
       dy = -160;
     }
-    if (p.y > 2370 && !grounded) {
+    if (p.y > H - 190 && !grounded) {
       dy = -300;
       dx = zig * 190;
     }
     const jump =
       p.fuel >= 2 &&
-      ((dy < -28 && p.w > -13) || p.w > 10 || (!grounded && p.y > 2360));
+      ((dy < -28 && p.w > -13) || p.w > 10 || (!grounded && p.y > H - 200));
     const thrust = jump && (!grounded || p.fuel > 20 || !!hazard);
     const lead =
       (p.g === 3 ? 0 : Math.min(9, r / (p.g === 1 || p.g >= 4 ? 32 : 76))) *
@@ -128,7 +136,7 @@ export class Brain {
     const blink =
       !p.cd &&
       p.power === 0 &&
-      (!!hazard || (blocked && Math.abs(dx) > 110) || p.y > 2380);
+      (!!hazard || (blocked && Math.abs(dx) > 110) || p.y > H - 180);
     const power =
       !p.cd &&
       (blink ||
@@ -163,8 +171,8 @@ export class Brain {
 // Search a coarse navigation grid only when a target is behind cover.
 // Replan against the current occupancy so fresh tunnels become routes.
 function waypoint(g: Game, p: Pilot, goal: { x: number; y: number }) {
-  const stride = 100,
-    total = 4000;
+  const stride = W / 64,
+    total = (stride * H) / 64;
   const cell = (x: number, y: number) =>
     Math.floor(x / 64) + Math.floor(y / 64) * stride;
   const point = (i: number) => ({

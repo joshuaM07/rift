@@ -8,7 +8,7 @@ const url =
   crypto.randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase();
 function connect() {
   const w = new WS(url, { origin });
-  w.post = (m) => w.send(JSON.stringify({ ...m, version: 3 }));
+  w.post = (m) => w.send(JSON.stringify({ ...m, version: 4 }));
   w.on("open", () => w.post({ type: "join", name: "Pilot", power: 0, c: 1 }));
   w.on("message", (data) => {
     const m = JSON.parse(data);

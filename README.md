@@ -8,7 +8,9 @@
 
 [Explore the regions](docs/frontier.webp)
 
-**Frontier** spans 6,400 × 2,560 units. Track brief red contacts on the radar. Hunt across Wild Coast, Sunspire and Frostline, descend through the shafts into the Hollow and Ember Fault, or carve through rock to find sealed caches. Ice carries momentum. Turquoise gems refill fuel and pay for rift crossings.
+**Frontier** spans 11,520 × 4,608 units. Fly through the split hull of Sky Wreck, fight under Highwire, duck into the Sun Temple or cut through the broken ring of the Orrery. Follow the underground galleries between the Root Crypt and the Glass Sea. Blue lines on the tactical map mark updrafts. Dive to descend against the current. Ice carries momentum.
+
+Each round places nine ordinary weapons, four fuel gems, two puzzle vaults and one buried legendary. Spend a gem to cross a purple gate. Save your single starting rocket for a gold seam. Only one of three chambers holds the prize, and taking it gives you three seconds to escape the collapse. Standard caches take 38 seconds to refill, gems take 60, and the legendary takes 50 in Mayhem or 110 otherwise.
 
 Stand near a gold vault and press F or tap Crack vault. Match the five symbols with keys 1–3 or tap each rune. You have 7.75 seconds. While decoding you cannot move or shoot. Escape or × cancels. Success grants full health, one gem and a legendary weapon.
 

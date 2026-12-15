@@ -1,4 +1,4 @@
-import { W, H, spawnPads, build, loot, gates, vaults } from "./world.ts";
+import { W, H, vents, spawnPads, build, loot, gates, vaults } from "./world.ts";
 export { W, H } from "./world.ts";
 import { Brain, botName } from "./bots.ts";
 export const colors = [
@@ -51,7 +51,7 @@ export function player(id: number, name: string, c: number, power: number) {
     a: 0,
     g: 0,
     slot: 1,
-    ammo: 3,
+    ammo: 1,
     delay: 0,
     dead: 0,
     safe: 35,
@@ -104,6 +104,13 @@ export class Land {
       this.cells[(y >> 2) * (W / 4) + (x >> 2)] !== 0
     );
   }
+  visible(a: Point, b: Point) {
+    const n = Math.ceil(dist(a, b) / 3);
+    for (let k = 1; k < n; k++)
+      if (this.solid(a.x + ((b.x - a.x) * k) / n, a.y + ((b.y - a.y) * k) / n))
+        return false;
+    return true;
+  }
   clear(x: number, y: number) {
     if (x < 17 || x >= W - 17 || y < 21) return false;
     for (let i = (x - 16) >> 2; i <= (x + 16) >> 2; i++)
@@ -144,7 +151,7 @@ export function move(p: Pilot, i: Input, l: Land) {
   }
   const fast = p.power === 2 && p.buff > 0;
   const floor = !l.clear(p.x, p.y + 2);
-  const ice = floor && p.x > 4290 && p.y < 1000;
+  const ice = floor && p.x > 9250 && p.y < 1700;
   p.jet = i.j && (fast || p.fuel >= 2);
   p.fuel = fast
     ? 100
@@ -159,6 +166,11 @@ export function move(p: Pilot, i: Input, l: Land) {
     26,
   );
   p.w = clamp(p.jet ? (floor ? -14 : p.w - (fast ? 4 : 2)) : p.w + 1.55, 19);
+  for (const [x, top, bottom] of vents)
+    if (!i.dive && Math.abs(p.x - x) < 76 && p.y > top && p.y < bottom) {
+      p.w = Math.max(-29, p.w - 5);
+      p.fuel = Math.min(100, p.fuel + 3);
+    }
   if (i.dive && !p.jet) p.w = Math.min(26, p.w + 5);
   if (p.dashTime > 0) {
     p.dashTime--;
@@ -198,7 +210,11 @@ export class Game {
   take(p: Pilot, d: Game["drops"][number]) {
     p.g = p.slot = d.g;
     p.ammo = ammo[d.g];
-    d.wait = d.g >= 4 ? (this.mode === 1 ? 180 : 500) : 155;
+    d.wait = d.g >= 4 ? (this.mode === 1 ? 1000 : 2200) : 760;
+    if (d.g >= 4) {
+      this.fields.push({ x: d.x, y: d.y, g: 4, id: -1, left: 60 });
+      this.events.push(["collapse", d.x, d.y, 4]);
+    }
     this.events.push(["get", p.x, p.y, p.g, p.id]);
   }
   drops = loot();
@@ -215,10 +231,12 @@ export class Game {
       key > 4
     )
       return;
-    const v = this.vaults.find((b) => dist(b, p) < 90 && b.ready <= this.t);
+    const v = this.vaults.find(
+      (b) => dist(b, p) < 90 && this.l.visible(p, b) && b.ready <= this.t,
+    );
     if (key === 0 && !v && !gates.some((o) => dist(o, p) < 76)) {
       const drop = this.drops.find(
-        (d) => d.g !== 6 && !d.wait && dist(d, p) < 85,
+        (d) => d.g !== 6 && !d.wait && dist(d, p) < 85 && this.l.visible(p, d),
       );
       if (drop) this.take(p, drop);
       return;
@@ -300,13 +318,13 @@ export class Game {
       (b) => this.l.clear(b.x, b.y) && this.l.solid(b.x, b.y + 22),
     );
     if (!safe.length) safe = [{ x: 148, y: 679 }];
-    let score = (b: Point) =>
-      Math.min(
-        2640,
-        ...this.ps
-          .filter((o) => o !== p && !o.dead && o.online && o.x)
-          .map((o) => dist(b, o)),
-      );
+    const live = this.ps.filter((o) => o !== p && !o.dead && o.online && o.x);
+    // Prefer a flank about three seconds out, with a steep penalty for spawn camping.
+    const score = (b: Point) => {
+      if (!live.length) return 0;
+      const range = Math.min(...live.map((o) => dist(b, o)));
+      return range < 600 ? -10000 + range : -Math.abs(range - 1050);
+    };
     Object.assign(p, safe.sort((a, b) => score(b) - score(a))[0], {
       h: 100,
       regen: 0,
@@ -317,7 +335,7 @@ export class Game {
       safe: 35,
       g: 0,
       slot: 1,
-      ammo: 3,
+      ammo: 1,
       last: -1,
       dead: 0,
       buff: 0,
@@ -518,12 +536,12 @@ export class Game {
         i.q = false;
       }
       for (const d of this.drops)
-        if (!d.wait && dist(p, d) < 39) {
+        if (!d.wait && dist(p, d) < 39 && this.l.visible(p, d)) {
           if (d.g === 6) {
             if (p.gems < 3) {
               p.gems++;
               p.fuel = 100;
-              d.wait = 360;
+              d.wait = 1200;
               this.events.push(["gem", p.x, p.y, 0, p.id]);
             }
             continue;

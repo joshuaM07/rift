@@ -1,4 +1,4 @@
-const cacheName = "rift-v6";
+const cacheName = "rift-v7";
 self.oninstall = (e) =>
   e.waitUntil(
     (async () => {
@@ -12,7 +12,6 @@ self.oninstall = (e) =>
         "/sky.webp",
         "/hero.webp",
         "/rock.webp",
-        "/isles.webp",
         "/horizons.webp",
         "/depths.webp",
         "/192.png",

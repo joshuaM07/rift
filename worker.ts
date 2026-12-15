@@ -71,7 +71,7 @@ export class Room {
       } catch {
         return ws.close(4001, "Bad JSON");
       }
-      if (!m || m.version !== 3) return ws.close(4001, "Update required");
+      if (!m || m.version !== 4) return ws.close(4001, "Update required");
       if (!id) {
         if (
           m.type !== "join" ||

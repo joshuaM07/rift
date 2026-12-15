@@ -1,5 +1,5 @@
 import { Land, W, H } from "./game.ts";
-import { zone } from "./world.ts";
+import { vents, geodes } from "./world.ts";
 type C = CanvasRenderingContext2D;
 const image = (name: string) => {
   const img = new Image();
@@ -8,8 +8,7 @@ const image = (name: string) => {
 };
 const rock = image("rock");
 rock.onload = () => chunks.clear();
-const isles = image("isles"),
-  jungle = image("sky"),
+const jungle = image("sky"),
   atlas = image("horizons"),
   cave = image("depths");
 const noise = (i: number) => Math.abs(Math.sin(i * 54.12) * 2643) % 1;
@@ -22,11 +21,11 @@ radar.width = 320;
 radar.height = 128;
 const map = radar.getContext("2d")!;
 export function invalidate(l: Land, op?: number[]) {
-  const [, x, y, r] = op || [0, 3200, 1280, 3300];
+  const [, x, y, r] = op || [0, W / 2, H / 2, W / 2 + 100];
   if (!op) chunks.clear();
   for (const k of chunks.keys()) {
-    const a = (k % 16) * size,
-      b = (k >> 4) * size;
+    const a = (k % 32) * size,
+      b = (k >> 5) * size;
     if (
       a < x + r + 48 &&
       a + size > x - r - 48 &&
@@ -37,16 +36,16 @@ export function invalidate(l: Land, op?: number[]) {
   }
   map.fillStyle = "#8595b0";
   for (
-    let i = Math.max(0, Math.floor((x - r) / 20));
-    i <= Math.min(319, (x + r) / 20);
+    let i = Math.max(0, Math.floor((x - r) / 36));
+    i <= Math.min(319, (x + r) / 36);
     i++
   )
     for (
-      let j = Math.max(0, Math.floor((y - r) / 20));
-      j <= Math.min(127, (y + r) / 20);
+      let j = Math.max(0, Math.floor((y - r) / 36));
+      j <= Math.min(127, (y + r) / 36);
       j++
     ) {
-      if (l.solid(i * 20, j * 20)) map.fillRect(i, j, 1, 1);
+      if (l.solid(i * 36, j * 36)) map.fillRect(i, j, 1, 1);
       else map.clearRect(i, j, 1, 1);
     }
 }
@@ -68,9 +67,9 @@ const palettes = [
   ["#ffe89a", "#ff7735", "#b6294d", "#693059", "#361c33", "#1d112c"],
 ];
 const biome = (x: number, y: number) =>
-  y >= 2060 ? 4 : y > 1000 ? 3 : x > 4290 ? 2 : x > 2110 ? 1 : 0;
+  y >= 3460 ? 4 : y > 1700 ? 3 : x > 9250 ? 2 : x > 3620 ? 1 : 0;
 function tile(l: Land, tx: number, ty: number) {
-  const key = ty * 16 + tx;
+  const key = ty * 32 + tx;
   const old = chunks.get(key);
   if (old) {
     chunks.delete(key);
@@ -126,6 +125,65 @@ function tile(l: Land, tx: number, ty: number) {
     );
     c.restore();
   }
+  // Structural materials are clipped to surviving cells, including fresh craters.
+  c.save();
+  const timber = left < 3550 && left + size > 2100 && top < 1240;
+  const bridge =
+    left < 5400 && left + size > 3700 && top < 905 && top + size > 850;
+  const temple = left < 7000 && left + size > 5540 && top < 1480;
+  if (timber || bridge || temple) {
+    c.beginPath();
+    if (timber) c.rect(2100, 190, 1450, 1030);
+    if (bridge) c.rect(3790, 852, 1580, 44);
+    if (temple) c.rect(5580, 480, 1330, 1000);
+    c.clip();
+    const step = temple ? 48 : 20;
+    for (let y = Math.floor(top / step) * step; y < top + size; y += step) {
+      for (
+        let x = left - 128 + ((y / step) % 2) * 64;
+        x < left + size;
+        x += 128
+      ) {
+        c.fillStyle = temple ? "#9e513c99" : "#874029df";
+        c.fillRect(x, y, 128, step);
+        c.fillStyle = "#36192dcc";
+        c.fillRect(x, y, 128, 3);
+        c.fillRect(x, y, 3, step);
+        c.fillStyle = "#ffcf8199";
+        c.fillRect(x + 3, y + 3, 125, 2);
+        if (!temple) {
+          c.fillRect(x + 8, y + 8, 4, 4);
+          c.fillRect(x + 118, y + 8, 4, 4);
+        } else {
+          poly(
+            c,
+            "#ffc85277",
+            x + 64,
+            y + 8,
+            x + 78,
+            y + 24,
+            x + 64,
+            y + 40,
+            x + 50,
+            y + 24,
+          );
+          poly(
+            c,
+            "#672844",
+            x + 64,
+            y + 14,
+            x + 72,
+            y + 24,
+            x + 64,
+            y + 34,
+            x + 56,
+            y + 24,
+          );
+        }
+      }
+    }
+  }
+  c.restore();
   // Bevel and underside shading follow the current collision mask.
   for (let x = left; x < left + size; x += 4)
     for (let y = top; y < top + size; y += 4) {
@@ -226,9 +284,188 @@ function tile(l: Land, tx: number, ty: number) {
     } else if (n > 0.74) poly(c, pal[1], x - 5, y + 8, x, y - 5, x + 10, y + 5);
   }
   if (chunks.size >= 28) chunks.delete(chunks.keys().next().value!);
+  mesh.set(cv, walls(l, left, top));
   chunks.set(key, cv);
   return cv;
 }
+// Project the back rim toward the camera's vanishing point. A tile owns
+// both its front texture and its mesh, so terrain edits evict both.
+type Face = [number, number, number, number, string];
+const mesh = new WeakMap<HTMLCanvasElement, Face[]>();
+function walls(l: Land, left: number, top: number) {
+  const faces: Face[] = [];
+  for (const [nx, ny] of [
+    [0, -1],
+    [0, 1],
+    [1, 0],
+    [-1, 0],
+  ]) {
+    for (let i = 0; i < size; i += 4) {
+      let start = -1;
+      for (let j = 0; j <= size; j += 4) {
+        const x = left + (nx ? i : j),
+          y = top + (nx ? j : i);
+        if (j < size && l.solid(x, y) && !l.solid(x + 4 * nx, y + 4 * ny)) {
+          if (start < 0) start = j;
+        } else if (start >= 0) {
+          const u = x + Math.max(0, nx) * 4,
+            v = y + Math.max(0, ny) * 4;
+          const pal = palettes[biome(u, v)];
+          faces.push([
+            u - (ny ? j - start : 0),
+            v - (nx ? j - start : 0),
+            u,
+            v,
+            pal[ny < 0 ? 1 : ny ? 5 : nx < 0 ? 2 : 3],
+          ]);
+          start = -1;
+        }
+      }
+    }
+  }
+  return faces;
+}
+function relief(c: C, cv: HTMLCanvasElement, cx: number, cy: number) {
+  for (const [x, y, u, v, color] of mesh.get(cv)!) {
+    const dx = (cx - x) * 0.042,
+      dy = (cy - y) * 0.042 - 15;
+    const ex = (cx - u) * 0.042,
+      ey = (cy - v) * 0.042 - 15;
+    c.fillStyle = color;
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(u, v);
+    c.lineTo(u + ex, v + ey);
+    c.lineTo(x + dx, y + dy);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = color;
+    c.lineWidth = 1;
+    c.stroke();
+    c.strokeStyle = "#19164166";
+    c.lineWidth = 3;
+    c.beginPath();
+    c.moveTo(x + dx, y + dy);
+    c.lineTo(u + ex, v + ey);
+    c.stroke();
+  }
+}
+function structures(
+  c: C,
+  cx: number,
+  cy: number,
+  t: number,
+  w: number,
+  h: number,
+) {
+  c.save();
+  for (const [x, top, bottom] of vents) {
+    if (Math.abs(x - cx) > w / 2 + 110) continue;
+    const glow = c.createLinearGradient(x - 76, 0, x + 76, 0);
+    glow.addColorStop(0, "#55ffff00");
+    glow.addColorStop(0.5, "#92ffff50");
+    glow.addColorStop(1, "#55ffff00");
+    c.fillStyle = glow;
+    c.fillRect(x - 76, top, 152, bottom - top);
+    for (let k = 0; k < 105; k++) {
+      const y =
+        bottom - ((k * 103 + t * (0.38 + noise(k) * 0.15)) % (bottom - top));
+      if (Math.abs(y - cy) > h / 2 + 80) continue;
+      const px = x + noise(k + 5) * 138 - 69;
+      c.fillStyle = "#adffffaa";
+      c.fillRect(px, y, 2, 10 + noise(k) * 28);
+      if (k % 6 === 0)
+        poly(c, "#e0ffffcc", px - 10, y, px, y - 12, px + 10, y, px, y - 6);
+    }
+  }
+  // Rear hull rigging, broken suspension cables and temple sun dial
+  c.translate(cx * 0.055, cy * 0.055);
+  c.scale(0.945, 0.945);
+  function wire(x: number, y: number, u: number, v: number, bow: number) {
+    c.beginPath();
+    c.moveTo(x, y);
+    c.quadraticCurveTo((x + u) / 2, (y + v) / 2 + bow, u, v);
+    c.strokeStyle = "#32233eaa";
+    c.lineWidth = 6;
+    c.stroke();
+    c.strokeStyle = "#ffdc8a";
+    c.lineWidth = 1;
+    c.stroke();
+  }
+  if (cy < 1800 && cx < 4200) {
+    for (const [x, y, r] of [
+      [2532, 310, 320],
+      [3118, 500, 188],
+    ]) {
+      wire(x - r, 820, x, y, 88);
+      wire(x, y, x + r, 820, 58);
+      for (let i = 0; i < 8; i++) {
+        const a = i / 8,
+          b = a + 0.125,
+          wind = Math.sin(t * 0.002 + i * 0.3) * 13;
+        const offset = (z: number) => x + Math.sin(z * Math.PI) * 68 + wind;
+        poly(
+          c,
+          i % 2 ? "#d4774dcc" : "#fff1bccc",
+          offset(a),
+          y + 90 + a * r,
+          offset(a) + r * (0.87 - 0.35 * a),
+          y + 90 + a * r,
+          offset(b) + r * (0.87 - 0.35 * b),
+          y + 90 + b * r,
+          offset(b),
+          y + 90 + b * r,
+        );
+      }
+    }
+  }
+  if (cy < 1800 && Math.abs(cx - 4600) < 1700) {
+    for (const x of [3850, 5290]) {
+      poly(c, "#492038ce", x - 30, 850, x - 13, 295, x + 18, 295, x + 30, 850);
+      poly(c, "#ffbc64bd", x - 13, 295, x - 5, 295, x - 16, 850, x - 30, 850);
+      poly(c, "#ce335e", x + 12, 297, x + 155, 327, x + 90, 342, x + 12, 369);
+    }
+    wire(3850, 350, 5290, 350, 860);
+    for (let i = 0; i <= 16; i++) {
+      const x = 3850 + i * 90;
+      wire(x, 350 + ((1720 * i) / 16) * (1 - i / 16), x, 850, 0);
+    }
+  }
+  if (Math.abs(cx - 8330) < 1800 && cy < 2000) {
+    c.save();
+    c.translate(8330, 850);
+    // Rotating inclined orbits. Project each 3D bead using its depth.
+    for (let j = 0; j < 3; j++) {
+      c.rotate(1.047);
+      for (let i = 0; i < 84; i++) {
+        const a = (i * Math.PI) / 42 + t * 0.00045,
+          z = Math.sin(a) * 390,
+          k = 1300 / (1300 - z);
+        c.fillStyle = z > 0 ? "#fff3aecc" : "#ad69da99";
+        c.beginPath();
+        c.arc(
+          Math.cos(a) * 475 * k,
+          Math.sin(a) * 198 * k,
+          (i % 7 ? 3 : 12) * k,
+          0,
+          Math.PI * 2,
+        );
+        c.fill();
+      }
+    }
+    c.restore();
+  }
+  if (Math.abs(cx - 6220) < 1300 && cy < 1900) {
+    c.translate(6220, 730);
+    c.rotate(t * 0.00016);
+    for (let i = 0; i < 36; i++) {
+      c.rotate(Math.PI / 18);
+      poly(c, "#ffce5d99", -14, -365, 0, i % 3 ? -411 : -495, 14, -365);
+    }
+  }
+  c.restore();
+}
+
 export function terrain(
   c: C,
   l: Land,
@@ -240,17 +477,52 @@ export function terrain(
 ) {
   const x0 = cx - w / 2,
     y0 = cy - h / 2;
-  for (let i = Math.floor(x0 / size); i * size < cx + w / 2; i++)
-    for (let j = Math.floor(y0 / size); j * size < cy + h / 2; j++)
-      c.drawImage(tile(l, i, j), i * size, j * size);
+  structures(c, cx, cy, t, w, h);
+  const tiles = [];
+  c.save();
+  for (
+    let i = Math.max(0, Math.floor((x0 - 48) / size));
+    i * size < Math.min(W, cx + w / 2 + 48);
+    i++
+  )
+    for (
+      let j = Math.max(0, Math.floor((y0 - 48) / size));
+      j * size < Math.min(H, cy + h / 2 + 48);
+      j++
+    ) {
+      const cv = tile(l, i, j);
+      tiles.push({ cv, i, j });
+      relief(c, cv, cx, cy);
+    }
+  c.restore();
+  for (const { cv, i, j } of tiles) c.drawImage(cv, i * size, j * size);
+  for (const { x, y } of geodes) {
+    const lip = x + (x > 9000 ? 120 : -120);
+    if (!l.solid(lip, y)) continue;
+    c.save();
+    c.translate(lip, y);
+    c.globalAlpha = 0.65 + 0.3 * Math.sin(t * 0.005);
+    for (let k = -1; k <= 1; k++)
+      poly(
+        c,
+        "#ffdb64",
+        k * 10 - 3,
+        8,
+        k * 12,
+        -12 - 8 * Math.cos(k),
+        k * 10 + 3,
+        9,
+      );
+    c.restore();
+  }
   // Water curtains fall from surviving ledges and stop at the next floor.
   for (const [x, y] of [
     [390, 700],
-    [945, 572],
-    [1570, 436],
-    [1370, 1216],
-    [4070, 1344],
-    [5260, 1232],
+    [920, 720],
+    [1530, 1012],
+    [279, 1120],
+    [2960, 2652],
+    [8210, 1120],
   ]) {
     if (Math.abs(cx - x) > w / 2 + 50 || !l.solid(x, y)) continue;
     let bottom = y + 50;
@@ -284,9 +556,9 @@ export function backdrop(
 ) {
   c.fillStyle = "#201935";
   c.fillRect(0, 0, w, h);
-  const depth = mix((y - 800) / 380),
-    red = mix((x - 1820) / 520),
-    ice = mix((x - 4050) / 500);
+  const depth = mix((y - 1400) / 380),
+    red = mix((x - 3360) / 520),
+    ice = mix((x - 9000) / 500);
   function layer(img: HTMLImageElement, alpha: number, u: number, strip = -1) {
     if (!alpha || !img.naturalWidth) return;
     const sw = img.naturalWidth,
@@ -308,12 +580,12 @@ export function backdrop(
     c.globalAlpha = 1;
   }
   if (depth < 1) {
-    layer(jungle, 1, x / 2340);
-    layer(atlas, red, (x - 1770) / 2800, 0);
-    layer(atlas, ice, (x - 4030) / 2410, 1);
+    layer(jungle, 1, x / 3900);
+    layer(atlas, red, (x - 3360) / 6000, 0);
+    layer(atlas, ice, (x - 9000) / 2520, 1);
   }
   layer(cave, depth, x / W);
-  const fire = mix((y - 1840) / 400);
+  const fire = mix((y - 3200) / 400);
   if (fire) {
     const g = c.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, "#82104848");
@@ -332,7 +604,7 @@ export function backdrop(
     if (depth > 0.45) {
       poly(c, "#0a0b2b65", sx - 100, 0, sx + 15, sz, sx + 54, 0);
       poly(c, "#25144390", sx - 90, h, sx, h - sz, sx + 24, h);
-    } else if (x > 4290) {
+    } else if (x > 9250) {
       for (let j = 0; j < 4; j++)
         poly(
           c,
@@ -344,7 +616,7 @@ export function backdrop(
           sx + 60 - j * 9,
           h - j * sz * 0.15,
         );
-    } else if (x > 2110) {
+    } else if (x > 3620) {
       poly(
         c,
         "#74344f59",
@@ -368,35 +640,6 @@ export function backdrop(
       }
     }
   }
-  // Landmarks are separate transparent sprites at intermediate depth.
-  for (let i = -1; i < 9; i++) {
-    const sx = (i * 1010 - x) * 0.57 + w / 2;
-    if (i === 0 || Math.abs(sx - w / 2) > w / 2 + 380) continue;
-    for (let j = 0; j < 2; j++) {
-      const idx = j ? 3 : i < 3 ? 0 : i < 5 ? 1 : 2;
-      const sy =
-        h * 0.48 +
-        ((j ? 1650 : 440) - y) * 0.5 +
-        Math.sin(i * 11) * h * 0.21 +
-        Math.sin(t * 0.0007 + i) * 9;
-      const span = h * (0.4 + noise(i + 15) * 0.29);
-      c.globalAlpha = (j ? depth : 1 - depth) * 0.66;
-      if (isles.naturalWidth && c.globalAlpha > 0)
-        c.drawImage(
-          isles,
-          (idx % 2) * 512,
-          idx > 1 ? 494 : 0,
-          512,
-          idx > 1 ? 520 : 490,
-          sx - span / 2,
-          sy - span / 2,
-          span,
-          span,
-        );
-      c.globalAlpha = 1;
-    }
-  }
-  // Drifting translucent mist between midground and the playable terrain.
   for (let i = 0; i < 5; i++) {
     const px = ((i * 739 + t * 0.018 - x * 0.24 + 5000) % (w + 600)) - 300;
     const py = h * (0.26 + noise(i + 6) * 0.74);

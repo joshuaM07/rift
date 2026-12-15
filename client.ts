@@ -7,7 +7,7 @@ import {
   backdrop,
   minimap,
 } from "./scenery.ts";
-import { zone, gates } from "./world.ts";
+import { zone, gates, vents } from "./world.ts";
 import { dist } from "./game.ts";
 import { unlock, sound, intensity } from "./audio.ts";
 import {
@@ -119,7 +119,7 @@ for (const name of [
 }
 function modeHelp() {
   el("modehelp").textContent = [
-    "First to 15 KOs. Hunt for gear across five regions.",
+    "First to 15 KOs. Ride updrafts. Blast gold seams for rare gear.",
     "Faster legendary drops and half power cooldowns.",
     "Hunt the crown for double points. Hold it for 20s to score.",
   ][choice("solomode")];
@@ -141,7 +141,7 @@ el("create").onclick = async () => {
 };
 el("join").onclick = () => join();
 function send(m: any) {
-  if (ws?.readyState === 1) ws.send(JSON.stringify({ ...m, version: 3 }));
+  if (ws?.readyState === 1) ws.send(JSON.stringify({ ...m, version: 4 }));
 }
 function join() {
   if (ws && ws.readyState < 2) return;
@@ -256,19 +256,24 @@ function showScore() {
   c.lineWidth = 2;
   c.strokeStyle = "#74f5ffa6";
   c.strokeRect(
-    (cx - innerWidth / scale / 2) / 10,
-    (cy - innerHeight / scale / 2) / 10,
-    innerWidth / scale / 10,
-    innerHeight / scale / 10,
+    (cx - innerWidth / scale / 2) / (W / 640),
+    (cy - innerHeight / scale / 2) / (W / 640),
+    innerWidth / scale / (W / 640),
+    innerHeight / scale / (W / 640),
   );
   const dot = (o: { x: number; y: number }, color: string, r: number) => {
     c.fillStyle = color;
     c.beginPath();
-    c.arc(o.x / 10, o.y / 10, r, 0, Math.PI * 2);
+    c.arc(o.x / (W / 640), o.y / (W / 640), r, 0, Math.PI * 2);
     c.fill();
   };
+  for (const [x, y, end] of vents) {
+    c.fillStyle = "#60d9ff";
+    c.fillRect(x / 18 - 1, y / 18, 2, (end - y) / 18);
+  }
   for (const gate of gates) dot(gate, "#c28bff", 5);
-  for (const v of state.vaults) if (v.ready <= state.t) dot(v, "#ffce54", 4);
+  for (const v of state.vaults)
+    if (v.ready <= state.t && me && dist(me, v) < 700) dot(v, "#ffce54", 4);
   for (const p of state.ps)
     if (p.online && !p.dead && (state.t % 104 < 26 || p.id === state.crown))
       dot(p, p.id === state.crown ? "#ffeb65" : "#ff4c69", 6);
@@ -276,7 +281,7 @@ function showScore() {
   board.append(chart);
   const caption = document.createElement("small");
   caption.textContent =
-    "GOLD   Vault    •    PURPLE   Gate    •    RED   Rival";
+    "BLUE   Lift   •   GOLD   Vault    •    PURPLE   Gate    •    RED   Rival";
   board.append(caption);
 }
 function receive(m: any) {
@@ -407,11 +412,15 @@ function updateAccess() {
     return;
   }
   const box = state.vaults.find(
-    (b) => dist(b, me!) < 90 && !b.owner && b.ready <= state.t,
+    (b) =>
+      dist(b, me!) < 90 &&
+      land.visible(me!, b) &&
+      !b.owner &&
+      b.ready <= state.t,
   );
   const gate = gates.some((b) => dist(b, me!) < 76);
   const drop = state.drops.find(
-    (d) => d.g !== 6 && !d.wait && dist(d, me!) < 85,
+    (d) => d.g !== 6 && !d.wait && dist(d, me!) < 85 && land.visible(me!, d),
   );
   if (!box && !gate && drop) {
     prompt.hidden = false;
@@ -728,7 +737,15 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
   if (kind === "fail" && name === id) say("Wrong rune • lock reset");
   const nearby = Math.hypot(x - cx, y - cy) < 860;
   if (kind === "drop" && nearby) say(guns[z] + " incoming!");
-  if (kind === "get" && name === id) say(guns[z] + " equipped");
+  if (kind === "get" && name === id)
+    say(
+      guns[z] +
+        (z >= 4 &&
+        state.fields.some((b) => b.id < 0 && Math.hypot(b.x - x, b.y - y) < 90)
+          ? " • RUN!"
+          : " equipped"),
+    );
+  if (kind === "collapse" && nearby) say("CAVE-IN • GET OUT!");
   if (kind === "alarm" && nearby)
     say(z === 4 ? "☢ NUKE • MOVE!" : "WORLD EATER");
   if (kind === "fire") recoil.set(name, performance.now());
@@ -1121,9 +1138,14 @@ function frame(t: number) {
       }
       ctx.restore();
     } else {
-      ring(b.x, b.y, (r * b.left) / 32, "#fff3a0");
+      ring(b.x, b.y, (r * b.left) / (b.id < 0 ? 60 : 32), "#fff3a0");
       box(b.x - 54, b.y - 18, 108, 36, "#b50a38", 13);
-      label("☢ " + (b.left / 20).toFixed(1), b.x, b.y + 6, 20);
+      label(
+        (b.id < 0 ? "RUN " : "☢ ") + (b.left / 20).toFixed(1),
+        b.x,
+        b.y + 6,
+        20,
+      );
     }
   }
   for (const d of state.drops) {
@@ -1132,6 +1154,7 @@ function frame(t: number) {
       Math.abs(d.y - cy) > h / scale / 2 + 140
     )
       continue;
+    if (d.g >= 4 && d.g < 6 && me && !land.visible(me, d)) continue;
     if (d.g === 6) {
       if (!d.wait) gem(d.x, d.y + Math.sin(t / 220) * 6);
       continue;

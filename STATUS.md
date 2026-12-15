@@ -1,6 +1,11 @@
 # Playtest status
 
-Live at https://rift-riot.joshapps.workers.dev/ on 15 December 2026. The deployed Worker embeds the Vite files because the connector supports module upload. Wrangler config uses separate Static Assets for subsequent CLI deploys. No plan changes.
+Live at https://rift-riot.joshapps.workers.dev/ on 16 December 2026. The deployed Worker embeds the Vite files because the connector supports module upload. Wrangler config uses separate Static Assets for subsequent CLI deploys. No plan changes.
+
+## Frontier expansion · protocol 4
+
+- 11,520 × 4,608 terrain, projected side faces, revised radar and navigation, lift shafts and a timed collapse when a buried legendary is taken. Static sky and cliff textures remain.
+- 15 simulation tests cover the new cache entrances, collapse, lift clearance and loot counts alongside the existing combat and room checks.
 
 ## Crown Chase · protocol 3
 

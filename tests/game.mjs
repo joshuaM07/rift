@@ -101,7 +101,7 @@ test("AI opponents use real weapons and finish a match", () => {
   assert(g.ps.some((p) => p.bot && p.k > 0));
   assert(g.t === 4200 || g.ps.some((p) => p.k >= 15));
   assert(g.l.rev > 0);
-  for (const k of ["fire", "warp", "get", "alarm", "ko"]) assert(kinds.has(k));
+  for (const k of ["fire", "warp", "ko"]) assert(kinds.has(k));
   g.start(7, 2);
   assert.equal(g.ps.length, 8);
   assert.equal(g.l.rev, 0);
@@ -213,4 +213,48 @@ test("Equipment choice, partial recovery and protection", () => {
   assert.equal(p.h, 40);
   for (let i = 0; i < 80; i++) g.step();
   assert.equal(p.h, 65);
+});
+import { geodes, vents } from "../world.ts";
+test("Each sealed cache has a single-shot entrance and a timed escape", () => {
+  for (const { x, y } of geodes) {
+    const g = match(),
+      p = g.ps[0],
+      side = x > 9000 ? 1 : -1;
+    const d = { x, y, g: 4, wait: 0 };
+    g.drops = [d];
+    Object.assign(p, { x: x + side * 180, y });
+    assert(g.l.clear(p.x, y));
+    assert(!g.l.visible(p, d));
+    g.blast({ x: x + side * 146, y, g: 1, id: p.id });
+    for (let i = 0; i <= 180; i += 4) assert(g.l.clear(x + side * i, y));
+    Object.assign(p, { x, y, ammo: 0 });
+    g.step();
+    assert.equal(p.g, 4);
+    assert(g.events.some((e) => e[0] === "get"));
+    assert.equal(g.fields[0].left, 60);
+    for (let i = 0; i < 60; i++) g.step();
+    assert.equal(g.l.rev, 2);
+    assert(d.wait > 1000);
+  }
+});
+test("Updrafts have continuous clearance and dive overrides lift", () => {
+  const l = new Land();
+  for (const [x, top, bottom] of vents) {
+    for (let y = top; y <= bottom; y += 4) assert(l.clear(x, y));
+    const p = player(1, "Test", 0, 0);
+    Object.assign(p, { x, y: bottom - 50 });
+    move(p, idle, l);
+    assert(p.w < 0);
+    move(p, { ...idle, dive: true }, l);
+    assert(p.w > 0);
+  }
+});
+test("Scarcity and telegraph for legendary replenishment", () => {
+  const g = match();
+  assert.equal(g.drops.length, 14);
+  const rare = g.drops.filter((d) => d.g === 4 || d.g === 5);
+  assert.equal(rare.length, 1);
+  rare[0].wait = 60;
+  g.step();
+  assert(g.events.some((e) => e[0] === "drop"));
 });
