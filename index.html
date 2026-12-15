@@ -193,6 +193,23 @@
       }
     }
     @media (max-height: 480px) {
+      #home {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px 10px;
+      }
+      #palette {
+        align-self: center;
+      }
+      #home > div:has(#code) {
+        grid-column: 1/-1;
+      }
+      #home #solo {
+        grid-column: 2;
+      }
+      section {
+        max-width: 96vw;
+      }
       section {
         padding: 12px;
         margin: 4px;
@@ -233,12 +250,44 @@
             Join room
           </button>
         </div>
-        <button class="alt" id="solo">Solo practice</button>
+        <div id="soloopts">
+          <select aria-label="Bot count" id="solobots">
+            <option>0 bots</option>
+            <option>1 bot</option>
+            <option>2 bots</option>
+            <option selected>3 bots</option>
+            <option>4 bots</option>
+            <option>5 bots</option>
+            <option>6 bots</option>
+            <option>7 bots</option></select
+          ><select aria-label="AI difficulty" id="soloai">
+            <option>Easy</option>
+            <option selected>Normal</option>
+            <option>Brutal</option>
+          </select>
+        </div>
+        <button id="solo">Play vs bots</button>
       </article>
       <article id="room" hidden>
         <p id="heading"></p>
         <button id="share" class="alt"></button>
         <p id="list"></p>
+        <div id="roomopts">
+          <select aria-label="Bot count" id="roombots">
+            <option selected>0 bots</option>
+            <option>1 bot</option>
+            <option>2 bots</option>
+            <option>3 bots</option>
+            <option>4 bots</option>
+            <option>5 bots</option>
+            <option>6 bots</option>
+            <option>7 bots</option></select
+          ><select aria-label="AI difficulty" id="roomai">
+            <option>Easy</option>
+            <option selected>Normal</option>
+            <option>Brutal</option>
+          </select>
+        </div>
         <select id="mode">
           <option>Classic Riot</option>
           <option>Total Mayhem</option></select

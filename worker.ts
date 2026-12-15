@@ -106,7 +106,7 @@ export class Room {
       if (this.peers.get(id) !== ws) return;
       if (m.type === "start" && id === g.host && g.phase !== 1) {
         g.mode = m.mode === 1 ? 1 : 0;
-        g.start();
+        g.start(m.bots, m.difficulty);
         for (const w of this.peers.values()) this.sync(w);
         this.run();
       } else if (m.type === "sync" && Date.now() - seen > 200) {
@@ -158,7 +158,9 @@ export class Room {
         if (!this.peers.has(id)) {
           g.ps = g.ps.filter((p) => p.id !== id);
           for (const [k, v] of this.tokens) if (v === id) this.tokens.delete(k);
-          if (!g.ps.length) {
+          if (!g.ps.some((p) => !p.bot)) {
+            g.ps = [];
+            g.brains.clear();
             g.phase = 0;
             g.edits = [];
             g.l = new Game().l;

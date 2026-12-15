@@ -127,7 +127,18 @@ el("share").onclick = async () => {
 };
 el("start").onclick = () => {
   if (local) practice();
-  else send({ type: "start", mode: choice("mode") });
+  else
+    send({
+      type: "start",
+      mode: choice("mode"),
+      bots: choice("roombots"),
+      difficulty: choice("roomai"),
+    });
+};
+el("solobots").onchange = () => {
+  el("solo").textContent = choice("solobots")
+    ? "Play vs bots"
+    : "Solo practice";
 };
 el("solo").onclick = practice;
 function practice() {
@@ -135,7 +146,7 @@ function practice() {
   local.ps = [player(1, nick.value, color, choice("power"))];
   local.host = 1;
   local.mode = 1;
-  local.start();
+  local.start(choice("solobots"), choice("soloai"));
   receive({ ...local.state(), full: [] });
 }
 let previous = state;
@@ -168,6 +179,11 @@ function receive(m: any) {
   if (!menu.hidden) {
     const sorted = [...state.ps].sort((a, b) => b.k - a.k);
     el("mode").hidden = m.host !== id || !!local;
+    el("roomopts").hidden = el("mode").hidden;
+    const seats = 8 - state.ps.filter((p) => !p.bot).length;
+    const bots = document.querySelector<HTMLSelectElement>("#roombots")!;
+    bots.selectedIndex = Math.min(bots.selectedIndex, seats);
+    Array.from(bots.options).forEach((o, i) => (o.disabled = i > seats));
     if (m.phase === 2 && previous.phase !== 2)
       sound(sorted[0].id === id ? "win" : "loss");
     el("heading").textContent =

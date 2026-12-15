@@ -1,3 +1,4 @@
+import { Brain, botName } from "./bots.ts";
 export const W = 1600,
   H = 880,
   colors = [
@@ -61,6 +62,7 @@ export function player(id: number, name: string, c: number, power: number) {
     jet: false,
     ack: 0,
     online: true,
+    bot: false,
     cd: 0,
     buff: 0,
   };
@@ -231,7 +233,22 @@ export class Game {
       fuel: 100,
     });
   }
-  start() {
+  brains = new Map<number, Brain>();
+  difficulty = 1;
+  start(count = 0, difficulty = 1) {
+    this.ps = this.ps.filter((p) => !p.bot);
+    this.brains.clear();
+    this.difficulty = [0, 1, 2].includes(difficulty) ? difficulty : 1;
+    const num = Number.isInteger(count)
+      ? Math.min(count, 8 - this.ps.length)
+      : 0;
+    for (let n = 0; n < num; n++) {
+      const color = colors.findIndex((_, i) => !this.ps.some((p) => p.c === i));
+      const bot = player(1000000 + n, botName(n), color, n % 3);
+      bot.bot = true;
+      this.ps.push(bot);
+      this.brains.set(bot.id, new Brain());
+    }
     this.l = new Land();
     this.edits = [];
     this.shots = [];
@@ -318,7 +335,10 @@ export class Game {
         if (!--p.dead) this.spawn(p);
         continue;
       }
-      const i = this.inputs.get(p.id) || idle;
+      const i =
+        this.brains.get(p.id)?.decide(this, p, this.difficulty) ||
+        this.inputs.get(p.id) ||
+        idle;
       p.ack = i.n;
       if (p.safe) p.safe--;
       if (p.delay) p.delay--;

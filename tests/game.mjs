@@ -88,3 +88,31 @@ test("safe blink, cooldown and round reset", () => {
   assert.equal(g.l.rev, 0);
   assert.equal(g.t, 0);
 });
+test("AI opponents use real weapons and finish a match", () => {
+  const g = new Game();
+  g.ps = [player(1, "Pilot", 0, 0)];
+  g.mode = 1;
+  g.start(3, 1);
+  const kinds = new Set();
+  while (g.phase === 1) {
+    g.step();
+    for (const e of g.events.splice(0)) kinds.add(e[0]);
+  }
+  assert(g.ps.some((p) => p.bot && p.k >= 15));
+  assert(g.l.rev > 0);
+  for (const k of ["fire", "warp", "get", "alarm", "ko"]) assert(kinds.has(k));
+  g.start(7, 2);
+  assert.equal(g.ps.length, 8);
+  assert.equal(g.l.rev, 0);
+  g.start();
+  assert.equal(g.ps.length, 1);
+  assert.equal(g.brains.size, 0);
+});
+test("room capacity and malformed difficulty", () => {
+  const g = match();
+  g.start(1000, -2);
+  assert.equal(g.ps.length, 8);
+  assert.equal(g.difficulty, 1);
+  g.start("7", 2);
+  assert.equal(g.ps.length, 2);
+});

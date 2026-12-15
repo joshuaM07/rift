@@ -1,0 +1,42 @@
+import WS from "ws";
+import { setTimeout as wait } from "node:timers/promises";
+import assert from "node:assert/strict";
+const origin = "http://127.0.0.1:8787";
+const url =
+  origin.replace("http", "ws") +
+  "/r/" +
+  crypto.randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase();
+const clients = [0, 1].map((c) => {
+  const w = new WS(url, { origin });
+  w.frames = new Map();
+  w.on("open", () =>
+    w.send(
+      JSON.stringify({ type: "join", version: 1, name: "Pilot", power: 0, c }),
+    ),
+  );
+  w.on("message", (data) => {
+    const m = JSON.parse(data);
+    if (m.token) w.pilot = m.id;
+    if (m.ps) {
+      w.host = m.host;
+      w.frames.set(m.t, m.ps);
+    }
+  });
+  return w;
+});
+await wait(900);
+clients
+  .find((w) => w.host === w.pilot)
+  .send(JSON.stringify({ version: 1, type: "start", bots: 7, difficulty: 1 }));
+await wait(3800);
+const [a, b] = clients;
+const frames = [...a.frames.keys()].filter((t) => t > 0 && b.frames.has(t));
+assert(frames.length > 15);
+for (const t of frames) {
+  const ps = a.frames.get(t);
+  assert.deepEqual(ps, b.frames.get(t));
+  assert.equal(ps.filter((p) => p.bot).length, 6);
+}
+assert(frames.some((t) => a.frames.get(t).some((p) => p.bot && p.h < 100)));
+console.log(frames.length, "matching snapshots with six bots");
+clients.forEach((w) => w.close());
