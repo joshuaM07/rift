@@ -2,6 +2,8 @@
 
 [Play Paradise Lost](https://rift-riot.joshapps.workers.dev/) · Bend reality. Break everything.
 
+![A rocket takes out a landing platform in Paradise Lost](docs/crater.webp)
+
 Pick a pilot and power, create a room, copy the invite, then start. Classic and Total Mayhem last 210 seconds or 15 KOs. Practice runs locally with faster drops. No login.
 
 | Action | Desktop | Landscape touch |

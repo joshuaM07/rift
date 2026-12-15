@@ -1,0 +1,12 @@
+# Playtest status
+
+Live at https://rift-riot.joshapps.workers.dev/ on 15 December 2026. The deployed Worker embeds the Vite files because the connector supports module upload. Wrangler config uses separate Static Assets for subsequent CLI deploys. No plan changes.
+
+- One arena, eight palettes, six weapons, three powers, two modes, private rooms and local solo practice. Solo has no bots. Canvas 2D keeps the download small. Suspended islands and two permanent lower spawn pads are intentional.
+- Build, TypeScript and five simulation tests passed. Two Chromium contexts joined the deployed room and observed revision 1 after a rocket. Two additional WebSocket sessions independently reproduced it.
+- Two local WebSocket clients completed all 4,200 ticks at terrain revision 4. One-click rematch reset both to revision 0.
+- Local eight-socket test with reconnect and migration ended at matching revision 16. 320 messages received, about 0.91 MB total across all eight sockets including setup. Room isolation, 30-second seat expiry, host-only starts and invalid movement/terrain claims passed.
+- Local Chromium reported no manifest or installability errors. Offline practice worked after reload. Browser emulation exercised simultaneous movement, thrust and fire at 844 × 390. Median frame interval was 16.6 ms over 45 frames in the test environment. [Touch screenshot](docs/mobile.webp).
+- [Solo nuke sequence](docs/divorce.webp) captured in Chromium. Flying to the upper supply point, firing down and waiting through the warning removed the platform and advanced the terrain revision.
+- Follow up on physical Android/iOS and mixed-network latency. The public browser proxy rejected the service worker certificate during QA. Verify live install and refresh outside the proxy. Test jitter, high ping and battery impact before wider release.
+- Remaining polish includes richer animation on landings, KOs and wins, smoother reconciliation, offscreen warnings and mixing. Current recovery is socket reconnect only. Reloading loses the token, and DO eviction or deployment may end the room. Connected idle sockets do not hibernate. Limit playtests accordingly.
