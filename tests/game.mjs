@@ -166,3 +166,51 @@ test("Exposed vault requires proximity, sequence and exclusive use", () => {
   g.interact(1, 0);
   assert.equal(a.x, gates[1].x);
 });
+test("Crown holder earns points, elimination transfers crown, rematch resets stats", () => {
+  const g = match();
+  g.mode = 2;
+  g.start();
+  const a = g.ps.find((o) => o.id === g.crown),
+    b = g.ps.find((o) => o !== a);
+  g.t = 399;
+  g.step();
+  assert.equal(a.bonus, 1);
+  a.safe = 0;
+  g.hurt(a, b.id, 150, 1, 1);
+  assert.equal(g.crown, b.id);
+  assert.deepEqual(
+    [b.k, b.bonus, b.streak, b.damage, a.deaths],
+    [1, 1, 1, 100, 1],
+  );
+  g.start();
+  assert(g.ps.every((p) => !p.damage && !p.streak && !p.deaths && !p.bonus));
+});
+test("Dash respects cooldown and cannot cross a cliff", () => {
+  const g = match(),
+    p = g.ps[0];
+  const x = p.x;
+  move(p, { ...idle, dash: true, d: 1 }, g.l);
+  assert.equal(p.x, x + 30);
+  move(p, { ...idle, dash: true, d: -1 }, g.l);
+  assert.equal(p.dashDir, 1);
+  assert.equal(p.dashCd, 45);
+  p.x = 17;
+  p.dashCd = 0;
+  move(p, { ...idle, dash: true, d: -1 }, g.l);
+  assert(p.x >= 17 && g.l.clear(p.x, p.y));
+});
+test("Equipment choice, partial recovery and protection", () => {
+  const g = match(),
+    p = g.ps[0];
+  const d = { x: p.x, y: p.y, g: 3, wait: 0 };
+  g.drops = [d];
+  g.step();
+  assert.equal(p.slot, 1);
+  g.interact(p.id, 0);
+  assert.equal(p.slot, 3);
+  g.hurt(p, 2, 60, 0, 0);
+  for (let i = 0; i < 100; i++) g.step();
+  assert.equal(p.h, 40);
+  for (let i = 0; i < 80; i++) g.step();
+  assert.equal(p.h, 65);
+});

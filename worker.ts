@@ -10,7 +10,8 @@ export default {
         return new Response(
           req.method === "HEAD"
             ? null
-            : (Uint8Array as any).fromBase64?.(asset[0]) ?? Uint8Array.from(atob(asset[0]), (c) => c.charCodeAt(0)),
+            : ((Uint8Array as any).fromBase64?.(asset[0]) ??
+                Uint8Array.from(atob(asset[0]), (c) => c.charCodeAt(0))),
           {
             headers: { "Content-Type": asset[1], "Cache-Control": "no-cache" },
           },
@@ -41,6 +42,7 @@ export default {
 export class Room {
   game = new Game();
   peers = new Map<number, WebSocket>();
+  leases = new Map<number, number>();
   tokens = new Map<string, number>();
   timer = 0;
   next = 1;
@@ -69,7 +71,7 @@ export class Room {
       } catch {
         return ws.close(4001, "Bad JSON");
       }
-      if (!m || m.version !== 2) return ws.close(4001, "Update required");
+      if (!m || m.version !== 3) return ws.close(4001, "Update required");
       if (!id) {
         if (
           m.type !== "join" ||
@@ -87,6 +89,9 @@ export class Room {
         const token = old ? m.token : crypto.randomUUID();
         id = old || this.next++;
         this.tokens.set(token, id);
+        g.inputs.delete(id);
+        clearTimeout(this.leases.get(id));
+        this.leases.delete(id);
         const prior = this.peers.get(id);
         this.peers.set(id, ws);
         prior?.close(4004, "Connected elsewhere");
@@ -105,7 +110,7 @@ export class Room {
       }
       if (this.peers.get(id) !== ws) return;
       if (m.type === "start" && id === g.host && g.phase !== 1) {
-        g.mode = m.mode === 1 ? 1 : 0;
+        g.mode = [1, 2].includes(m.mode) ? m.mode : 0;
         g.start(m.bots, m.difficulty);
         for (const w of this.peers.values()) this.sync(w);
         this.run();
@@ -133,6 +138,8 @@ export class Room {
           j: m.j,
           f: m.f,
           e: m.e || !!prev?.e,
+          dive: m.dive === true,
+          dash: m.dash === true || !!prev?.dash,
           q: m.q || !!prev?.q,
         });
         seen = Date.now();
@@ -156,20 +163,25 @@ export class Room {
         clearInterval(this.timer);
         this.timer = 0;
       }
-      setTimeout(() => {
-        if (!this.peers.has(id)) {
-          g.ps = g.ps.filter((p) => p.id !== id);
-          for (const [k, v] of this.tokens) if (v === id) this.tokens.delete(k);
-          if (!g.ps.some((p) => !p.bot)) {
-            g.ps = [];
-            g.brains.clear();
-            g.phase = 0;
-            g.edits = [];
-            g.l = new Game().l;
+      this.leases.set(
+        id,
+        setTimeout(() => {
+          this.leases.delete(id);
+          if (!this.peers.has(id)) {
+            g.ps = g.ps.filter((p) => p.id !== id);
+            for (const [k, v] of this.tokens)
+              if (v === id) this.tokens.delete(k);
+            if (!g.ps.some((p) => !p.bot)) {
+              g.ps = [];
+              g.brains.clear();
+              g.phase = 0;
+              g.edits = [];
+              g.l = new Game().l;
+            }
+            this.send();
           }
-          this.send();
-        }
-      }, 30000);
+        }, 30000),
+      );
     });
     return new Response(null, {
       status: 101,

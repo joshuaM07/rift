@@ -15,7 +15,8 @@ export class Brain {
   intent: Input = { d: 0, a: 0, j: false, f: false, q: false, e: false, n: 0 };
   decide(g: Game, p: Pilot, level: number): Input {
     const t = g.t;
-    if (t < this.next) return { ...this.intent, q: false, e: false };
+    if (t < this.next)
+      return { ...this.intent, q: false, e: false, dash: false };
     const period = [6, 4, 2][level];
     this.next = t + period;
     const phase = t + (p.id % 100) * 71;
@@ -27,7 +28,11 @@ export class Brain {
         return {
           o,
           distance,
-          rank: distance + (o.safe ? 180 : 0) - (o.id === this.target ? 80 : 0),
+          rank:
+            distance -
+            (o.id === g.crown ? 750 : 0) +
+            (o.safe ? 180 : 0) -
+            (o.id === this.target ? 80 : 0),
         };
       })
       .sort((a, b) => a.rank - b.rank)[0];
@@ -141,6 +146,10 @@ export class Brain {
       phase % 32 < [15, 23, 30][level];
     this.intent = {
       n: t,
+      dash:
+        level > 0 &&
+        !p.dashCd &&
+        (!!hazard || (!blocked && r > 510 && Math.abs(dx) > 300)),
       d: clamp((dx - p.v * 3) / 55),
       j: thrust,
       a: blink ? Math.atan2(dy, dx) : aim,

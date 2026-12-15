@@ -53,7 +53,11 @@ export function unlock() {
   }
   ac = new AudioContext();
   master = ac.createGain();
-  master.connect(ac.destination);
+  const limiter = ac.createDynamicsCompressor();
+  limiter.threshold.value = -14;
+  limiter.ratio.value = 6;
+  master.connect(limiter);
+  limiter.connect(ac.destination);
   music = ac.createGain();
   sfx = ac.createGain();
   music.connect(master);
@@ -63,9 +67,20 @@ export function unlock() {
   for (let i = 0; i < b.length; i++) b[i] = Math.random() * 2 - 1;
   mix();
   document.addEventListener("input", mix);
+  document.addEventListener("click", (e) => {
+    if ((e.target as Element).closest("button"))
+      tone(560, 760, 0.075, 0.13, "triangle");
+  });
   let beat = 0;
   setInterval(() => {
-    const f = [110, 82.41, 98, 73.42][(beat >> 4) % 4];
+    const f = [110, 82.41, 98, 73.42, 110, 130.81, 98, 82.41][(beat >> 4) % 8];
+    if (combat) {
+      if (beat % 4 === 0) tone(155, 42, 0.19, 0.52, "sine", 0, music);
+      if (beat % 8 === 4) tone(2300, 1, 0.135, 0.28, "noise", 0, music);
+      if (beat % 2) tone(6200, 1, 0.055, 0.08, "noise", 0, music);
+      if (beat % 8 === 6)
+        tone(f * 0.5, f * 0.5, 0.37, 0.5, "triangle", 0, music);
+    }
     if (beat % 4 === 0) tone(f, f, 0.8, 0.55, "triangle", 0, music);
     tone(
       f * [2, 3, 4, 6, 3, 4, 6, 8][beat % 8],
@@ -80,8 +95,23 @@ export function unlock() {
     beat++;
   }, 210);
 }
+let combat = false;
+export function intensity(active: boolean) {
+  combat = active;
+}
 export function sound(kind: string, g = 0) {
   switch (kind) {
+    case "kill":
+      tone(580, 580, 0.12, 0.48, "triangle");
+      tone(870, 920, 0.27, 0.54, "triangle", 0.075);
+      break;
+    case "dash":
+      tone(1500, 1, 0.19, 0.32, "noise");
+      tone(410, 65, 0.19, 0.42, "triangle");
+      break;
+    case "ready":
+      tone(440, 880, 0.22, 0.13, "sine");
+      break;
     case "fire":
       tone(
         [240, 135, 170, 680, 88, 58][g],

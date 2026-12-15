@@ -2,6 +2,14 @@
 
 Live at https://rift-riot.joshapps.workers.dev/ on 15 December 2026. The deployed Worker embeds the Vite files because the connector supports module upload. Wrangler config uses separate Static Assets for subsequent CLI deploys. No plan changes.
 
+## Crown Chase · protocol 3
+
+- Added Crown Chase, dash, fast descent, limited health recovery, deliberate equipment swaps, improved hit feedback, motion smoothing, tactical scores and map, local stats, solo pause and per-tab room recovery. Hero artwork and procedural pilot share a new silhouette. New and previous builds require different network versions.
+- 12 simulation tests passed. Full 4,200-tick two-client match and rematch passed. Local browser checks covered pause/resume, crown scores, respawning into a room on refresh with terrain preserved, and offline landscape touch input. Run tests/polish.py against local Wrangler for the UI flow.
+- Local eight-socket load test received 321 messages, about 1.81 MB total with 24 edits, host migration and reconnection. Two clients with six bots matched across 119 snapshots.
+- 1280 × 720 headless Chromium, seven bots, 240 frame sample. Before 19.1 ms median / 29.1 ms p95. After 19.3 / 32.9 ms warm, 22 / 44.2 ms under concurrent load. Visual interpolation reduces position stepping. Rendering cost still needs work. No claim of sustained 60 FPS or physical device validation.
+- Deployment verified by comparing served HTML, JS and mascot to the build and matching crater revisions over two live WebSocket connections. Check on real devices and separate networks before wider rollout. No community testing data yet.
+
 ## Frontier · protocol 2
 
 - The playfield grew from 1,600 × 880 to 6,400 × 2,560. New art, parallax, 512-unit terrain chunks, radar, vaults, rift gates, geodes, ice and navigation through edited terrain. All generated landscape and material atlases are in public/.

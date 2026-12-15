@@ -32,7 +32,7 @@ export const idle = {
   e: false,
   q: false,
 };
-export type Input = typeof idle;
+export type Input = typeof idle & { dash?: boolean; dive?: boolean };
 type Point = { x: number; y: number };
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 export const clamp = (x: number, m: number) => Math.max(-m, Math.min(x, m));
@@ -56,11 +56,20 @@ export function player(id: number, name: string, c: number, power: number) {
     dead: 0,
     safe: 35,
     k: 0,
+    deaths: 0,
+    streak: 0,
+    best: 0,
+    damage: 0,
+    bonus: 0,
     assists: 0,
     last: -1,
     until: 0,
     jet: false,
     ack: 0,
+    dashCd: 0,
+    dashTime: 0,
+    dashDir: 1,
+    regen: 0,
     online: true,
     bot: false,
     gems: 0,
@@ -71,6 +80,7 @@ export function player(id: number, name: string, c: number, power: number) {
 }
 export type Pilot = ReturnType<typeof player>;
 type Shot = Point & {
+  uid: number;
   v: number;
   w: number;
   id: number;
@@ -126,6 +136,12 @@ export class Land {
 }
 export function move(p: Pilot, i: Input, l: Land) {
   p.a = i.a;
+  if (p.dashCd > 0) p.dashCd--;
+  if (i.dash && !p.dashCd) {
+    p.dashCd = 46;
+    p.dashTime = 4;
+    p.dashDir = Math.sign(i.d) || Math.sign(Math.cos(i.a)) || 1;
+  }
   const fast = p.power === 2 && p.buff > 0;
   const floor = !l.clear(p.x, p.y + 2);
   const ice = floor && p.x > 4290 && p.y < 1000;
@@ -143,10 +159,27 @@ export function move(p: Pilot, i: Input, l: Land) {
     26,
   );
   p.w = clamp(p.jet ? (floor ? -14 : p.w - (fast ? 4 : 2)) : p.w + 1.55, 19);
+  if (i.dive && !p.jet) p.w = Math.min(26, p.w + 5);
+  if (p.dashTime > 0) {
+    p.dashTime--;
+    p.v = 30 * p.dashDir;
+    p.w *= 0.25;
+  }
   const steps = Math.ceil(Math.max(Math.abs(p.v), Math.abs(p.w)) / 3);
   for (let s = 0; s < steps; s++) {
     if (l.clear(p.x + p.v / steps, p.y)) p.x += p.v / steps;
-    else p.v = 0;
+    else if (
+      floor &&
+      !p.jet &&
+      l.clear(p.x + p.v / steps, p.y - 4) &&
+      l.clear(p.x, p.y - 4)
+    ) {
+      p.y -= 4;
+      p.x += p.v / steps;
+    } else {
+      p.v = 0;
+      p.dashTime = 0;
+    }
     if (l.clear(p.x, p.y + p.w / steps)) p.y += p.w / steps;
     else p.w = 0;
   }
@@ -154,6 +187,20 @@ export function move(p: Pilot, i: Input, l: Land) {
 type Field = Point & { g: number; id: number; left: number };
 export class Game {
   fields: Field[] = [];
+  serial = 0;
+  crown = 0;
+  nextAward = 0;
+  mark(id: number) {
+    this.crown = id;
+    this.nextAward = this.t + 400;
+    this.events.push(["crown", 0, 0, id]);
+  }
+  take(p: Pilot, d: Game["drops"][number]) {
+    p.g = p.slot = d.g;
+    p.ammo = ammo[d.g];
+    d.wait = d.g >= 4 ? (this.mode === 1 ? 180 : 500) : 155;
+    this.events.push(["get", p.x, p.y, p.g, p.id]);
+  }
   drops = loot();
   vaults = vaults();
   interact(id: number, key: number) {
@@ -169,6 +216,13 @@ export class Game {
     )
       return;
     const v = this.vaults.find((b) => dist(b, p) < 90 && b.ready <= this.t);
+    if (key === 0 && !v && !gates.some((o) => dist(o, p) < 76)) {
+      const drop = this.drops.find(
+        (d) => d.g !== 6 && !d.wait && dist(d, p) < 85,
+      );
+      if (drop) this.take(p, drop);
+      return;
+    }
     if (!v) {
       const n = gates.findIndex((b) => dist(b, p) < 76);
       if (key === 0 && n >= 0 && p.gems && p.gateCd <= this.t) {
@@ -203,7 +257,7 @@ export class Game {
       if (key !== 4) this.events.push(["fail", v.x, v.y, 0, id]);
     } else if (++v.step === v.code.length) {
       v.owner = 0;
-      v.ready = this.t + (this.mode ? 480 : 900);
+      v.ready = this.t + (this.mode === 1 ? 480 : 900);
       p.g = p.slot = 4 + Math.floor(Math.random() * 2);
       p.ammo = 1;
       p.gems = Math.min(3, p.gems + 1);
@@ -226,7 +280,7 @@ export class Game {
       }
       if (length <= 28) return;
     } else p.buff = p.power === 1 ? 24 : 70;
-    p.cd = [240, 300, 360][p.power] / (this.mode ? 2 : 1);
+    p.cd = [240, 300, 360][p.power] / (this.mode === 1 ? 2 : 1);
     this.events.push(["warp", p.x, p.y, p.power]);
   }
 
@@ -255,6 +309,9 @@ export class Game {
       );
     Object.assign(p, safe.sort((a, b) => score(b) - score(a))[0], {
       h: 100,
+      regen: 0,
+      dashCd: 0,
+      dashTime: 0,
       v: 0,
       w: 0,
       safe: 35,
@@ -272,6 +329,9 @@ export class Game {
   start(count = 0, difficulty = 1) {
     this.ps = this.ps.filter((p) => !p.bot);
     this.brains.clear();
+    this.inputs.clear();
+    this.serial = 0;
+    this.crown = 0;
     this.difficulty = [0, 1, 2].includes(difficulty) ? difficulty : 1;
     const num = Number.isInteger(count)
       ? Math.min(count, 8 - this.ps.length)
@@ -299,30 +359,69 @@ export class Game {
         gateCd: 0,
         k: 0,
         assists: 0,
+        deaths: 0,
+        damage: 0,
+        streak: 0,
+        best: 0,
+        bonus: 0,
         delay: 0,
         cd: 0,
       });
     for (const p of this.ps) this.spawn(p);
+    if (this.mode === 2 && this.ps.length)
+      this.mark(this.ps[Math.floor(Math.random() * this.ps.length)].id);
   }
   hurt(p: Pilot, id: number, h: number, v: number, w: number) {
     if (p.safe || p.dead) return;
+    const dealt = Math.min(p.h, Math.ceil(h)),
+      attacker = this.ps.find((o) => o.id === id);
+    if (attacker && attacker !== p) attacker.damage += dealt;
+    p.regen = 105;
     p.h -= Math.ceil(h);
     p.v += v;
     p.w += w;
-    this.events.push(["hit", p.x, p.y, id, p.id]);
+    this.events.push([
+      "hit",
+      p.x,
+      p.y,
+      id,
+      p.id,
+      dealt,
+      attacker?.x,
+      attacker?.y,
+    ]);
     if (p.h <= 0) {
       const killer = this.ps.find(
         (o) =>
           o.id ===
           (id === p.id || id < 0 ? (this.t < p.until ? p.last : -1) : id),
       );
-      if (killer) killer.k++;
+      p.deaths++;
+      p.streak = 0;
+      if (killer) {
+        killer.k++;
+        if (!killer.dead) killer.streak++;
+        killer.best = Math.max(killer.best, killer.streak);
+      }
+      if (this.crown === p.id) {
+        if (killer) killer.bonus++;
+        this.mark(killer?.id || 0);
+      }
       if (this.t < p.until && killer?.id !== p.last) {
         const a = this.ps.find((o) => o.id === p.last);
         if (a) a.assists++;
       }
       p.dead = 42;
-      this.events.push(["ko", p.x, p.y, killer?.name || "Void", p.name]);
+      this.events.push([
+        "ko",
+        p.x,
+        p.y,
+        killer?.name || "Void",
+        p.name,
+        killer?.id,
+        p.id,
+        killer?.streak,
+      ]);
     } else if (id !== p.id) {
       p.last = id;
       p.until = this.t + 80;
@@ -350,6 +449,21 @@ export class Game {
   step() {
     if (this.phase !== 1) return;
     this.t++;
+    if (this.mode === 2) {
+      const live = this.ps.filter((o) => o.online && !o.dead);
+      const royal = live.find((o) => o.id === this.crown);
+      if (!royal && live.length)
+        this.mark(live[Math.floor(Math.random() * live.length)].id);
+      else if (
+        royal &&
+        this.t >= this.nextAward &&
+        this.ps.filter((o) => o.online).length > 1
+      ) {
+        royal.bonus++;
+        this.nextAward = this.t + 400;
+        this.events.push(["hold", royal.x, royal.y, royal.id]);
+      }
+    }
     for (const b of this.vaults)
       if (b.owner) {
         const p = this.ps.find((o) => o.id === b.owner);
@@ -382,7 +496,7 @@ export class Game {
         if (!--p.dead) this.spawn(p);
         continue;
       }
-      const i =
+      const i: Input =
         this.brains.get(p.id)?.decide(this, p, this.difficulty) ||
         this.inputs.get(p.id) ||
         idle;
@@ -391,6 +505,8 @@ export class Game {
       if (p.delay) p.delay--;
       if (p.cd) p.cd--;
       if (p.buff) p.buff--;
+      if (p.regen) p.regen--;
+      else if (p.h < 65 && this.t % 3 === 0) p.h = Math.min(65, p.h + 2);
       p.a = i.a;
       if (this.vaults.some((b) => b.owner === p.id)) {
         p.v = p.w = 0;
@@ -412,17 +528,17 @@ export class Game {
             }
             continue;
           }
-          if (p.g >= 4 && p.ammo) continue;
-          p.g = p.slot = d.g;
-          p.ammo = ammo[d.g];
-          d.wait = d.g >= 4 ? (this.mode ? 180 : 500) : 155;
-          this.events.push(["get", p.x, p.y, p.g, p.id]);
+          if (p.ammo && p.slot >= 4) continue;
+          if (p.bot || !p.ammo || p.slot === d.g) this.take(p, d);
         }
       if (i.e) {
         p.g = p.g ? 0 : p.ammo ? p.slot : 0;
         i.e = false;
       }
+      const burst = i.dash && !p.dashCd;
       move(p, i, this.l);
+      if (i.dash) i.dash = false;
+      if (burst) this.events.push(["dash", p.x, p.y, p.dashDir, p.id]);
       if (p.y > H + 20) {
         p.safe = 0;
         this.hurt(p, -1, 999, 0, 0);
@@ -460,6 +576,7 @@ export class Game {
             ? [-0.21, -0.14, -0.07, 0, 0.07, 0.14, 0.21]
             : [0]) {
             this.shots.push({
+              uid: ++this.serial,
               id: p.id,
               x: p.x,
               y: p.y,
@@ -522,11 +639,14 @@ export class Game {
       }
       return --s.life > 0;
     });
-    if (this.t >= 4200 || this.ps.some((p) => p.k >= 15)) this.phase = 2;
+    if (this.t >= 4200 || this.ps.some((p) => p.k + p.bonus >= 15))
+      this.phase = 2;
   }
   state() {
     return {
       fields: this.fields,
+      crown: this.crown,
+      nextAward: this.nextAward,
       drops: this.drops,
       vaults: this.vaults,
       ps: this.ps,

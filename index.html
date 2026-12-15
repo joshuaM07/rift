@@ -256,6 +256,410 @@
       font-size: 22px;
       white-space: pre;
     }
+    main {
+      background:
+        linear-gradient(110deg, #090f2540 0%, transparent 38%, #130e38a8 90%),
+        linear-gradient(0deg, #0b102fce, transparent 34%);
+      grid-template-columns: 1.2fr 1fr;
+      gap: 2vw;
+      padding: 20px max(5vw, 18px);
+    }
+    #hero {
+      position: relative;
+      width: 100%;
+      height: min(86dvh, 60vw);
+      display: grid;
+      justify-items: center;
+      align-content: start;
+      pointer-events: none;
+    }
+    #hero h1 {
+      font-size: min(9vw, 14vh);
+      font-weight: 1000;
+      letter-spacing: -0.085em;
+      white-space: nowrap;
+      line-height: 1.1;
+      -webkit-text-stroke: 2px #111535;
+      paint-order: stroke fill;
+      filter: drop-shadow(0 8px 0 #101432);
+      text-shadow:
+        -3px 4px #4322a6,
+        -6px 6px #181735;
+      z-index: 1;
+    }
+    #hero h1 b {
+      color: #64fff4;
+    }
+    #hero img {
+      position: absolute;
+      width: min(95%, 65vh);
+      top: 20%;
+      animation: float 4s ease-in-out infinite;
+      filter: drop-shadow(-12px 19px 20px #1d0d4e70);
+    }
+    #hero small {
+      position: absolute;
+      bottom: 0;
+      color: white;
+      letter-spacing: 0.25em;
+      text-shadow: 0 2px 5px #10122c;
+    }
+    @keyframes float {
+      0%,
+      100% {
+        transform: translateY(0) rotate(-3deg);
+      }
+      50% {
+        transform: translateY(-3%) rotate(1deg);
+      }
+    }
+    section {
+      width: min(430px, 100%);
+      padding: 24px 26px 20px;
+      margin: 0;
+      border: 1px solid #85ceff50;
+      border-top: 3px solid #5fffe5;
+      box-shadow: 0 24px 75px #06061cca;
+      background: linear-gradient(135deg, #192949fa, #11122bf7 48%, #21173afc);
+      border-radius: 20px;
+      text-align: left;
+    }
+    section input,
+    section select,
+    section button {
+      padding: 11px 13px;
+      border-radius: 9px;
+      font-size: 15px;
+      transition:
+        transform 0.14s,
+        filter 0.14s;
+    }
+    section select,
+    section input {
+      background: #090e26b3;
+      border: 1px solid #a8c0ff38;
+      color: #f3f7ff;
+      min-width: 0;
+    }
+    option {
+      background: #15172f;
+    }
+    section button:active {
+      transform: scale(0.97);
+    }
+    section input::placeholder {
+      color: #a6aecb;
+    }
+    #home {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      column-gap: 9px;
+    }
+    #home > * {
+      grid-column: 1/-1;
+      min-width: 0;
+    }
+    #home #nick,
+    #home #palette {
+      grid-column: auto;
+    }
+    #palette {
+      align-items: center;
+      gap: 5px;
+    }
+    #palette button {
+      padding: 0;
+      width: 100%;
+      height: 24px;
+      border-radius: 6px;
+      outline-offset: 2px;
+    }
+    #home small,
+    #room small,
+    .cap {
+      font-size: 10px;
+      color: #76f7ec;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      display: block;
+      font-weight: 900;
+      margin: 14px 0 5px;
+    }
+    #home small:first-child {
+      margin-top: 0;
+    }
+    #modehelp {
+      font-size: 12px;
+      line-height: 1.45;
+      color: #bbc6e8;
+      margin: 2px 0 6px;
+    }
+    #solo,
+    #start {
+      background: linear-gradient(180deg, #ffe065, #ffab2f);
+      font-weight: 1000;
+      font-style: italic;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      font-size: 20px;
+      box-shadow:
+        inset 0 -4px #de6729,
+        0 4px 16px #ffb0001f;
+    }
+    #create {
+      background: #70edee;
+      color: #112143;
+    }
+    #record {
+      text-align: center;
+      margin: 10px 0 0;
+      font-size: 12px;
+      color: #bbc6e8;
+    }
+    #heading {
+      font-size: 24px;
+      letter-spacing: -0.04em;
+      font-weight: 950;
+      margin: 0 0 10px;
+    }
+    #list {
+      margin: 12px 0;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: 13px;
+      white-space: nowrap;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    td,
+    th {
+      padding: 6px 4px;
+      border-bottom: 1px solid #ffffff18;
+    }
+    th {
+      color: #a7b6da;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+    }
+    td:first-child,
+    th:first-child {
+      text-align: left;
+    }
+    tr.mine {
+      background: #73fff115;
+      color: #67ffed;
+    }
+    #board {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: #10122af5;
+      border: 1px solid #77cdec70;
+      padding: 18px;
+      border-radius: 18px;
+      width: min(430px, 94vw);
+      pointer-events: none;
+      z-index: 5;
+    }
+    #board .cap {
+      margin: 0 0 8px;
+    }
+    #pads i:nth-child(6) {
+      left: 45px;
+      bottom: 118px;
+    }
+    #pads i {
+      box-shadow: inset 0 0 16px #8afaff35;
+      border-color: #ffffff80;
+    }
+    #settings {
+      z-index: 4;
+    }
+    #prefs::backdrop {
+      background: #070825aa;
+      backdrop-filter: blur(4px);
+    }
+    #prefs {
+      border: 1px solid #68eeff66;
+      max-height: 90dvh;
+    }
+    #msg {
+      font-size: 14px;
+      top: max(95px, 16%);
+      z-index: 2;
+    }
+    @media (min-width: 761px) and (max-height: 620px) {
+      main {
+        padding: 10px 3vw;
+      }
+      section {
+        padding: 12px 17px;
+      }
+      section input,
+      section select,
+      section button {
+        padding: 7px 9px;
+        font-size: 13px;
+      }
+      #home small {
+        margin: 5px 0 1px;
+      }
+      #solo,
+      #start {
+        font-size: 16px;
+      }
+    }
+    @media (max-width: 760px) and (orientation: portrait) {
+      main {
+        display: flex;
+        flex-direction: column;
+        justify-content: safe center;
+        gap: 12px;
+        padding: 16px;
+      }
+      #hero {
+        height: 92px;
+        flex: none;
+      }
+      #hero img {
+        height: 102px;
+        width: auto;
+        top: 0;
+        right: 0;
+      }
+      #hero h1 {
+        font-size: 13.5vw;
+        justify-self: start;
+        margin: 8px 0;
+      }
+      #hero small {
+        display: none;
+      }
+      section {
+        padding: 16px;
+      }
+      #home small {
+        margin-top: 8px;
+      }
+    }
+    @media (max-height: 480px) and (orientation: landscape) {
+      main {
+        display: block;
+        padding: 6px 12px;
+      }
+      section {
+        margin: auto;
+        width: min(650px, 92vw);
+        padding: 11px 17px;
+      }
+      #hero {
+        display: none;
+      }
+      #home {
+        grid-template-columns: 1fr 1fr;
+        gap: 1px 12px;
+      }
+      #home > * {
+        grid-column: 1;
+      }
+      #home #nick,
+      #home #palette {
+        grid-column: 1;
+      }
+      #home #solo {
+        grid-column: 2;
+        grid-row: 5;
+      }
+      #home #modehelp {
+        grid-column: 2;
+        grid-row: 3;
+      }
+      #home #solomode {
+        grid-column: 2;
+        grid-row: 2;
+      }
+      #home #soloopts {
+        grid-column: 2;
+        grid-row: 4;
+      }
+      #home #botlabel {
+        grid-column: 2;
+        grid-row: 1;
+        margin: 0;
+      }
+      #home #netlabel {
+        grid-row: 5;
+        align-self: center;
+      }
+      #home #create {
+        grid-row: 6;
+      }
+      #home > div:has(#code) {
+        grid-column: 2;
+        grid-row: 6;
+      }
+      #home #record {
+        grid-column: 1/-1;
+        margin-top: 5px;
+      }
+      section input,
+      section button,
+      section select {
+        padding: 7px 6px;
+        font-size: 13px;
+      }
+      #home small {
+        margin: 0;
+      }
+      #solo {
+        font-size: 15px;
+      }
+      #palette button {
+        height: 22px;
+      }
+      td,
+      th {
+        padding: 3px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #hero img {
+        animation: none;
+      }
+    }
+    #board canvas {
+      width: 100%;
+      height: auto;
+      margin: 10px auto;
+      border-radius: 8px;
+    }
+    #board small {
+      font-size: 9px;
+      letter-spacing: 0.05em;
+    }
+    #board {
+      max-height: 96dvh;
+      overflow: hidden;
+    }
+    @media (max-height: 500px) {
+      #board canvas {
+        width: 65%;
+      }
+      #board {
+        padding: 8px;
+      }
+      #board small {
+        display: none;
+      }
+    }
+    @media (pointer: coarse) and (orientation: landscape) {
+      #msg {
+        top: 24%;
+      }
+    }
   </style>
   <canvas></canvas>
   <button id="access" hidden></button>
@@ -269,25 +673,28 @@
     <small>EXPOSED WHILE DECODING</small>
   </aside>
   <main>
+    <aside id="hero">
+      <h1>RIFT <b>RIOT</b></h1>
+      <img src="/hero.webp" alt="Jetpack pilot" /><small
+        >BEND REALITY. BREAK EVERYTHING.</small
+      >
+    </aside>
     <section>
-      <h1>RIFT  <b>RIOT</b></h1>
-      <p><small>BEND REALITY. BREAK EVERYTHING.</small></p>
       <article id="home">
+        <small>01　Pilot</small>
         <input id="nick" placeholder="Pilot name" maxlength="14" />
         <div id="palette"></div>
         <select id="power">
           <option>Blink · teleport toward aim</option>
           <option>Reversal · reflect shots, block sniper</option>
           <option>Overdrive · unlimited thrust burst</option></select
-        ><button id="create">Create private room</button>
-        <div>
-          <input id="code" maxlength="10" placeholder="Room code" /><button
-            id="join"
-            class="alt"
-          >
-            Join room
-          </button>
-        </div>
+        ><small id="botlabel">02　Solo match</small>
+        <select id="solomode" aria-label="Solo mode">
+          <option>Classic Riot</option>
+          <option selected>Total Mayhem</option>
+          <option>Crown Chase</option>
+        </select>
+        <p id="modehelp"></p>
         <div id="soloopts">
           <select aria-label="Bot count" id="solobots">
             <option>0 bots</option>
@@ -305,11 +712,22 @@
           </select>
         </div>
         <button id="solo">Play vs bots</button>
+        <small id="netlabel">03　Private match</small
+        ><button id="create">Create private room</button>
+        <div>
+          <input id="code" maxlength="10" placeholder="Room code" /><button
+            id="join"
+            class="alt"
+          >
+            Join room
+          </button>
+        </div>
+        <p id="record"></p>
       </article>
       <article id="room" hidden>
         <p id="heading"></p>
         <button id="share" class="alt"></button>
-        <p id="list"></p>
+        <article id="list"></article>
         <div id="roomopts">
           <select aria-label="Bot count" id="roombots">
             <option selected>0 bots</option>
@@ -328,24 +746,33 @@
         </div>
         <select id="mode">
           <option>Classic Riot</option>
-          <option>Total Mayhem</option></select
+          <option>Total Mayhem</option>
+          <option>Crown Chase</option></select
         ><button id="start">Launch</button
         ><button class="alt" onclick="location.href = '/'">Leave</button>
       </article>
-      <p><small>PARADISE LOST　 /　 FRONTIER</small></p>
     </section>
   </main>
   <aside id="pads">
-    <i>MOVE ↑ JET</i><i>AIM + FIRE</i><i>JET</i><i>POWER</i><i>SWAP</i>
+    <i>MOVE ↑ JET</i><i>AIM + FIRE</i><i>JET</i><i>POWER</i><i>SWAP</i
+    ><i>DASH</i>
   </aside>
+  <aside hidden id="board"></aside>
   <button aria-label="Settings" id="settings">⚙</button>
   <dialog id="prefs">
-    <strong>Flight deck</strong>
+    <strong id="pausetitle">Flight deck</strong>
     <p>
       A/D move • W or Space to jump, hold to fly • Mouse fire<br />E swap • Q
-      power • F vault or gate · 1–3 runes
+      power • Shift dash • S dive • F gear, vault or gate • 1–3 runes • Tab
+      scores
     </p>
-    <label>Master<input id="master" type="range" value="70" /></label
+    <label
+      >View distance<select id="zoom" style="width: 50%; padding: 5px">
+        <option>Close</option>
+        <option selected>Standard</option>
+        <option>Wide</option>
+      </select></label
+    ><label>Master<input id="master" type="range" value="70" /></label
     ><label>Effects<input id="sfx" type="range" value="80" /></label
     ><label>Music<input id="music" type="range" value="20" /></label>
     <label>Reduced motion<input id="still" type="checkbox" /></label

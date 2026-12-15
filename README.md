@@ -4,13 +4,15 @@
 
 **Playing alone?** Tap Play vs bots. Choose 0–7 opponents on Easy, Normal or Brutal. Zero keeps free practice. Private hosts can add bots up to eight total pilots. Bots use the same controls, damage, terrain, ammo and fuel rules as players.
 
-![Frontier surface, underground and vault gameplay](docs/frontier.webp)
+![Pilot lobby, flight, tactical map and touch play](docs/crown.webp)
+
+[Explore the regions](docs/frontier.webp)
 
 **Frontier** spans 6,400 × 2,560 units. Track brief red contacts on the radar. Hunt across Wild Coast, Sunspire and Frostline, descend through the shafts into the Hollow and Ember Fault, or carve through rock to find sealed caches. Ice carries momentum. Turquoise gems refill fuel and pay for rift crossings.
 
 Stand near a gold vault and press F or tap Crack vault. Match the five symbols with keys 1–3 or tap each rune. You have 7.75 seconds. While decoding you cannot move or shoot. Escape or × cancels. Success grants full health, one gem and a legendary weapon.
 
-Pick a pilot and power, create a room, copy the invite, then start. Classic and Total Mayhem last 210 seconds or 15 KOs. Practice runs locally with faster drops. No login.
+Pick a pilot and power, create a room, copy the invite, then start. Classic and Total Mayhem last 210 seconds or 15 KOs. All solo modes run locally. Crown Chase marks one pilot for everyone. Take the crown for two points, or hold it for 20 seconds to earn one. First to 15 points wins. Ties favor fewer deaths and then higher damage. No login.
 
 | Action | Desktop | Landscape touch |
 | --- | --- | --- |
@@ -18,6 +20,12 @@ Pick a pilot and power, create a room, copy the invite, then start. Classic and 
 | Fire | Aim and hold mouse | Drag right stick |
 | Swap primary / pickup | E or wheel | Swap |
 | Power | Q | Power |
+| Dash or dive | Shift or S | Dash or drag left stick down |
+| Take gear | F | Tap Equip |
+| Scores and map | Hold Tab | Tap timer |
+| Settings and solo pause | Escape | Gear |
+
+A loaded secondary stays equipped until you accept another drop. Matching gear refills automatically. After 5.25 seconds without damage, health recovers up to 65. Pilot settings and results stay in this browser. Refresh the same tab within 30 seconds to reclaim your seat while the room is still alive.
 
 Blink follows aim. Reversal reflects projectiles up to twice and blocks sniper beams. Overdrive grants boosted flight. Shoot to end spawn protection. KOs from falls or self-damage go to the most recent attacker within four seconds. Otherwise no credit. The previous attacker can earn an assist.
 

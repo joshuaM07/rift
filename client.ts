@@ -1,3 +1,4 @@
+import { points, ranked, standings, record } from "./league.ts";
 import {
   foreground,
   blastFX,
@@ -8,7 +9,7 @@ import {
 } from "./scenery.ts";
 import { zone, gates } from "./world.ts";
 import { dist } from "./game.ts";
-import { unlock, sound } from "./audio.ts";
+import { unlock, sound, intensity } from "./audio.ts";
 import {
   Game,
   Land,
@@ -36,6 +37,11 @@ const choice = (name: string) =>
 const prefs = document.querySelector("dialog")!;
 el("settings").onclick = () => {
   reset();
+  el("pausetitle").textContent = menu.hidden
+    ? local
+      ? "Paused"
+      : "Online • match continues"
+    : "Flight deck";
   prefs.showModal();
 };
 addEventListener("pointerdown", unlock);
@@ -55,7 +61,7 @@ let color = 0,
   me: Pilot | undefined,
   last = 0,
   timeout = 0;
-let input = { ...idle },
+let input: Input = { ...idle },
   keys = new Set<string>(),
   mx = 0,
   my = 0,
@@ -79,6 +85,50 @@ colors.forEach((c, i) => {
   el("palette").append(b);
   if (!i) b.click();
 });
+const modes = ["Classic Riot", "Total Mayhem", "Crown Chase"];
+const board = el("board");
+el("record").textContent = record();
+for (const name of [
+  "master",
+  "sfx",
+  "music",
+  "dim",
+  "still",
+  "shake",
+  "low",
+  "zoom",
+  "power",
+  "solomode",
+  "solobots",
+  "soloai",
+  "mode",
+]) {
+  const node = el(name),
+    key = "rr-" + name,
+    stored = localStorage.getItem(key);
+  if (stored !== null) {
+    if (node.type === "checkbox") node.checked = stored === "true";
+    else node.value = stored;
+  }
+  node.addEventListener("change", () =>
+    localStorage.setItem(
+      key,
+      node.type === "checkbox" ? String(node.checked) : node.value,
+    ),
+  );
+}
+function modeHelp() {
+  el("modehelp").textContent = [
+    "First to 15 KOs. Hunt for gear across five regions.",
+    "Faster legendary drops and half power cooldowns.",
+    "Hunt the crown for double points. Hold it for 20s to score.",
+  ][choice("solomode")];
+}
+modeHelp();
+el("solomode").onchange = modeHelp;
+(
+  el("palette").children[Number(localStorage.rrColor) || 0] as HTMLElement
+)?.click();
 el("create").onclick = async () => {
   try {
     const r = await fetch("/new", { method: "POST" });
@@ -91,14 +141,16 @@ el("create").onclick = async () => {
 };
 el("join").onclick = () => join();
 function send(m: any) {
-  if (ws?.readyState === 1) ws.send(JSON.stringify({ ...m, version: 2 }));
+  if (ws?.readyState === 1) ws.send(JSON.stringify({ ...m, version: 3 }));
 }
 function join() {
   if (ws && ws.readyState < 2) return;
   const key = code.value.trim().toUpperCase();
   if (!/^[A-F0-9]{10}$/.test(key)) return say("Enter a 10 character code");
   location.hash = key;
+  token = sessionStorage.getItem("seat-" + key) || "";
   localStorage.nick = nick.value;
+  localStorage.rrColor = color;
   say(token ? "Reconnecting…" : "Connecting…");
   ws = new WebSocket(location.origin.replace("http", "ws") + "/r/" + key);
   ws.onopen = () =>
@@ -114,6 +166,7 @@ function join() {
     if (m.token) {
       id = m.id;
       token = m.token;
+      sessionStorage.setItem("seat-" + key, token);
       say("");
       return;
     }
@@ -124,6 +177,9 @@ function join() {
     pending = [];
     if (e.code >= 4000 || !token) {
       token = "";
+      sessionStorage.removeItem("seat-" + key);
+      state.phase = 0;
+      me = undefined;
       menu.hidden = false;
       lock.hidden = true;
       prompt.hidden = true;
@@ -134,8 +190,12 @@ function join() {
   };
 }
 el("share").onclick = async () => {
-  await navigator.clipboard.writeText(location.href);
-  say("Invite copied");
+  try {
+    await navigator.clipboard.writeText(location.href);
+    say("Invite copied");
+  } catch {
+    window.prompt("Copy the invite", location.href);
+  }
 };
 el("start").onclick = () => {
   if (local) practice();
@@ -154,17 +214,80 @@ el("solobots").onchange = () => {
 };
 el("solo").onclick = practice;
 function practice() {
+  if (ws && ws.readyState < 2) return;
+  id = 1;
+  localStorage.nick = nick.value;
+  localStorage.rrColor = color;
   local = new Game();
   local.ps = [player(1, nick.value, color, choice("power"))];
   local.host = 1;
-  local.mode = 1;
+  local.mode = choice("solomode");
   local.start(choice("solobots"), choice("soloai"));
   receive({ ...local.state(), full: [] });
 }
+el("solo").textContent = choice("solobots") ? "Play vs bots" : "Solo practice";
 let previous = state;
+let localPrev: Pilot | undefined,
+  stepAt = 0,
+  deathBy = "",
+  streakText = "",
+  streakTime = 0;
+const feed: { text: string; end: number }[] = [];
+let wound = 0,
+  woundAngle = 0;
+const injuries = new Map<number, number>();
+function remember() {
+  if (me) {
+    localPrev = { ...me };
+    stepAt = performance.now();
+  }
+}
+const chart = document.createElement("canvas");
+chart.width = 640;
+chart.height = 256;
+function showScore() {
+  if (!me || !menu.hidden) return;
+  board.hidden = false;
+  standings(board, state.ps, id);
+  const c = chart.getContext("2d")!;
+  c.fillStyle = "#101b3a";
+  c.fillRect(0, 0, 640, 256);
+  minimap(c, 0, 0, 640);
+  c.lineWidth = 2;
+  c.strokeStyle = "#74f5ffa6";
+  c.strokeRect(
+    (cx - innerWidth / scale / 2) / 10,
+    (cy - innerHeight / scale / 2) / 10,
+    innerWidth / scale / 10,
+    innerHeight / scale / 10,
+  );
+  const dot = (o: { x: number; y: number }, color: string, r: number) => {
+    c.fillStyle = color;
+    c.beginPath();
+    c.arc(o.x / 10, o.y / 10, r, 0, Math.PI * 2);
+    c.fill();
+  };
+  for (const gate of gates) dot(gate, "#c28bff", 5);
+  for (const v of state.vaults) if (v.ready <= state.t) dot(v, "#ffce54", 4);
+  for (const p of state.ps)
+    if (p.online && !p.dead && (state.t % 104 < 26 || p.id === state.crown))
+      dot(p, p.id === state.crown ? "#ffeb65" : "#ff4c69", 6);
+  dot(me, "#49ffdf", 7);
+  board.append(chart);
+  const caption = document.createElement("small");
+  caption.textContent =
+    "GOLD   Vault    •    PURPLE   Gate    •    RED   Rival";
+  board.append(caption);
+}
 function receive(m: any) {
   if (m.full) {
     land = new Land();
+    localPrev = undefined;
+    fx = [];
+    feed.length = 0;
+    streakTime = 0;
+    deathBy = "";
+    board.hidden = true;
     pending = [];
     for (const op of m.full) land.apply(op);
     paint();
@@ -182,6 +305,16 @@ function receive(m: any) {
   const p = state.ps.find((p) => p.id === id);
   if (!p) return;
   if (m.phase !== 1) reset();
+  intensity(
+    m.phase === 1 &&
+      (state.t > 3600 ||
+        state.ps.some((o) => o.id !== id && !o.dead && dist(o, p) < 670)),
+  );
+  if (me && me.cd > 0 && !p.cd) sound("ready");
+  if (me?.dead && !p.dead)
+    fx.push({ x: p.x, y: p.y, t: performance.now(), kind: "warp" });
+  if (state.t === 3600 && previous.t < 3600) say("30 SECONDS LEFT");
+  if (local && !m.full) remember();
   me = { ...p };
   pending = pending.filter((i) => i.n > p.ack);
   if (!me.dead && !state.vaults.some((v) => v.owner === id))
@@ -190,39 +323,41 @@ function receive(m: any) {
   el("home").hidden = true;
   el("room").hidden = false;
   if (!menu.hidden) {
-    const sorted = [...state.ps].sort((a, b) => b.k - a.k);
+    const sorted = ranked(state.ps);
     el("mode").hidden = m.host !== id || !!local;
     el("roomopts").hidden = el("mode").hidden;
     const seats = 8 - state.ps.filter((p) => !p.bot).length;
     const bots = document.querySelector<HTMLSelectElement>("#roombots")!;
     bots.selectedIndex = Math.min(bots.selectedIndex, seats);
     Array.from(bots.options).forEach((o, i) => (o.disabled = i > seats));
-    if (m.phase === 2 && previous.phase !== 2)
-      sound(sorted[0].id === id ? "win" : "loss");
+    if (m.phase === 2 && previous.phase !== 2 && !m.full) {
+      const won = sorted[0].id === id;
+      sound(won ? "win" : "loss");
+      if (sorted.length > 1) el("record").textContent = record(p, won);
+    }
     el("heading").textContent =
       m.phase === 2
-        ? "★ " + sorted[0].name + " wins"
+        ? sorted.length === 1
+          ? "Practice complete"
+          : sorted[0].name + " wins"
         : "Paradise Lost • " + state.ps.length + "/8";
-    el("list").innerText =
-      sorted
+    if (m.phase === 2) {
+      standings(el("list"), state.ps, id);
+      const medal = document.createElement("small");
+      const best = [...sorted].sort((a, b) => b.best - a.best)[0];
+      medal.textContent = best.best
+        ? "Longest streak • " + best.name + " × " + best.best
+        : "No eliminations";
+      el("list").append(medal);
+    } else
+      el("list").innerText = sorted
         .map(
           (p) =>
             (p.id === m.host ? "♛ " : "") +
             p.name +
-            (p.online ? "" : " (away)") +
-            "　" +
-            p.k +
-            " KO · " +
-            p.assists +
-            " A",
+            (p.online ? "" : " (away)"),
         )
-        .join("\n") +
-      (m.phase === 2
-        ? "\nCertified menace · " +
-          sorted[0].name +
-          "\nWingman · " +
-          [...sorted].sort((a, b) => b.assists - a.assists)[0].name
-        : "");
+        .join("\n");
     el("share").hidden = !!local;
     el("share").textContent = "Invite　" + location.hash.slice(1);
     el("start").disabled = m.host !== id;
@@ -233,9 +368,18 @@ function receive(m: any) {
           ? "Rematch"
           : "Start riot";
   }
+  if (!board.hidden) showScore();
   updateAccess();
   for (const e of m.events || []) effect(e);
 }
+if (
+  code.value &&
+  performance
+    .getEntriesByType("navigation")
+    .some((n) => (n as PerformanceNavigationTiming).type === "reload") &&
+  sessionStorage.getItem("seat-" + code.value)
+)
+  queueMicrotask(join);
 function action(key: number) {
   if (local) local.interact(id, key);
   else send({ type: "interact", key });
@@ -266,6 +410,15 @@ function updateAccess() {
     (b) => dist(b, me!) < 90 && !b.owner && b.ready <= state.t,
   );
   const gate = gates.some((b) => dist(b, me!) < 76);
+  const drop = state.drops.find(
+    (d) => d.g !== 6 && !d.wait && dist(d, me!) < 85,
+  );
+  if (!box && !gate && drop) {
+    prompt.hidden = false;
+    prompt.disabled = false;
+    prompt.textContent = (touch ? "" : "F • ") + "Equip " + guns[drop.g];
+    return;
+  }
   if (!box && !gate) return;
   prompt.hidden = false;
   prompt.disabled = !box && !me.gems;
@@ -350,6 +503,8 @@ function compass(w: number, h: number) {
     for (const p of state.ps)
       if (p.online && !p.dead && p !== me && p.id !== id)
         dot(p, "#ff677d", 2.8);
+  const crown = state.ps.find((p) => p.id === state.crown);
+  if (crown) dot(crown, "#ffd03b", 5);
   dot(me, "#76ffeb", 3.5);
   label(
     zone(me.x, me.y) + "  ◆ " + me.gems,
@@ -364,7 +519,7 @@ const fingers = new Map<number, number>();
 const thrustKeys = ["KeyW", "Space"];
 let jumpQueued = false,
   tap = false,
-  touch = false,
+  touch = matchMedia("(pointer: coarse)").matches,
   dir = 0,
   boost = false;
 function reset() {
@@ -373,12 +528,24 @@ function reset() {
   fingers.clear();
   dir = 0;
   boost = false;
+  board.hidden = true;
   keys.clear();
   input = { ...idle, n: input.n };
 }
 onblur = reset;
 onkeydown = (e) => {
   if (!menu.hidden || prefs.open) return;
+  if (e.code === "Tab") {
+    e.preventDefault();
+    showScore();
+    return;
+  }
+  if (e.code === "Escape" && lock.hidden) {
+    e.preventDefault();
+    el("settings").click();
+    return;
+  }
+  if (e.code.startsWith("Shift") && !e.repeat && lock.hidden) input.dash = true;
   if (!e.repeat && e.code === "KeyF" && !prompt.hidden) {
     action(0);
     return;
@@ -397,7 +564,13 @@ onkeydown = (e) => {
   if (e.code === "KeyQ" && !e.repeat) input.q = true;
   if (e.code === "KeyE" && !e.repeat) input.e = true;
 };
-onkeyup = (e) => keys.delete(e.code);
+onkeyup = (e) => {
+  keys.delete(e.code);
+  if (e.code === "Tab") board.hidden = true;
+};
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) reset();
+});
 function stick(e: PointerEvent) {
   mx = e.clientX;
   my = e.clientY;
@@ -409,6 +582,7 @@ function stick(e: PointerEvent) {
   if (!k) {
     dir = Math.max(-1, Math.min(1, dx / 32));
     boost = dy < -22;
+    input.dive = dy > 26;
   } else {
     input.f = Math.hypot(dx, dy) > 12;
     if (input.f) input.a = Math.atan2(dy, dx);
@@ -418,6 +592,11 @@ canvas.onpointermove = stick;
 canvas.onpointerdown = (e) => {
   canvas.setPointerCapture(e.pointerId);
   touch = e.pointerType === "touch";
+  if (Math.abs(e.clientX - innerWidth / 2) < 67 && e.clientY < 51) {
+    board.hidden ? showScore() : (board.hidden = true);
+    return;
+  }
+  if (!board.hidden) board.hidden = true;
   if (!touch) {
     stick(e);
     tap = input.f = true;
@@ -437,6 +616,7 @@ canvas.onpointerdown = (e) => {
   fingers.set(e.pointerId, k);
   if (k === 3) input.q = true;
   if (k === 4) input.e = true;
+  if (k === 5) input.dash = true;
   stick(e);
 };
 function release(e: PointerEvent) {
@@ -444,6 +624,7 @@ function release(e: PointerEvent) {
   if (k === 0) {
     dir = 0;
     boost = false;
+    input.dive = false;
   }
   if (k === 1 || e.pointerType !== "touch") input.f = false;
   fingers.delete(e.pointerId);
@@ -454,7 +635,9 @@ canvas.onpointerup =
     release;
 canvas.onwheel = () => (input.e = true);
 setInterval(() => {
-  if (!me || state.phase !== 1 || (document.hidden && !local)) return;
+  if (!me || state.phase !== 1 || document.hidden || (prefs.open && local))
+    return;
+  if (!touch) input.dive = keys.has("KeyS") || keys.has("ArrowDown");
   input.d = touch
     ? dir
     : Number(keys.has("KeyD") || keys.has("ArrowRight")) -
@@ -478,6 +661,12 @@ setInterval(() => {
   if (input.f && !me.delay && !me.dead && lock.hidden)
     recoil.set(id, performance.now());
   if (local) {
+    // Local state shares objects with the simulation. Preserve the last pose for rendering.
+    state = {
+      ...state,
+      ps: state.ps.map((p) => ({ ...p })),
+      shots: state.shots.map((s) => ({ ...s })),
+    };
     local.inputs.set(id, { ...input });
     local.step();
     receive({
@@ -486,13 +675,14 @@ setInterval(() => {
       ops: local.edits.slice(land.rev),
     });
   } else if (ws?.readyState === 1) {
+    remember();
     send({ ...input, type: "input" });
     pending.push({ ...input });
     if (pending.length > 8) pending.shift();
     if (!me.dead && lock.hidden) move(me, input, land);
   }
   input.f = held;
-  input.e = input.q = false;
+  input.dash = input.e = input.q = false;
 }, 50);
 function paint(op?: number[]) {
   invalidate(land, op);
@@ -502,7 +692,35 @@ let hitUntil = 0,
   kick = 0,
   flash = 0;
 const recoil = new Map<number, number>();
-function effect([kind, x, y, z, name, angle]: any[]) {
+function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
+  const now = performance.now();
+  if (kind === "hit") {
+    injuries.set(name, now);
+    if (name === id) {
+      wound = now;
+      woundAngle = Math.atan2((sourceY ?? y) - y, (sourceX ?? x) - x);
+    }
+  }
+  if (kind === "ko") {
+    if (sourceX === id) deathBy = z;
+    feed.unshift({ text: z + "  ✦  " + name, end: now + 3150 });
+    feed.length = Math.min(3, feed.length);
+    if (angle === id) {
+      streakText = sourceY >= 2 ? sourceY + " × STREAK" : "KO   +1";
+      streakTime = now;
+      sound("kill");
+    }
+  }
+  if (kind === "hold") {
+    const p = state.ps.find((p) => p.id === z);
+    if (p)
+      say(
+        (p.id === id ? "You" : p.name) +
+          (kind === "hold" ? "  +1 crown point" : "  ♛  marked"),
+      );
+  }
+  if (kind === "dash" && name === id) sound("dash");
+
   if (kind === "gem" && name === id) {
     say("Rift gem • fuel restored");
     sound("get");
@@ -521,12 +739,20 @@ function effect([kind, x, y, z, name, angle]: any[]) {
   if (kind === "hit" && name === id) kick = 4;
   if (kind === "hit" && z === id && name !== id)
     hitUntil = performance.now() + 150;
-  if (kind === "ko" || Math.hypot(x - cx, y - cy) < 740) sound(kind, z);
+  if (kind !== "dash" && Math.hypot(x - cx, y - cy) < 740) sound(kind, z);
+  if (!nearby && kind !== "ray") return;
   if (fx.length > 128) fx.shift();
-  if (kind === "ko") say(z + " ✦ " + name);
+
   fx.push({ kind, x, y, z, name, angle, t: performance.now() });
 }
-function box(x: number, y: number, w: number, h: number, c: string, r = 4) {
+function box(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  c: string | CanvasGradient,
+  r = 4,
+) {
   ctx.fillStyle = c;
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, r);
@@ -554,6 +780,68 @@ function ring(
   if (fill) ctx.fill();
   else ctx.stroke();
 }
+function cut(fill: string | CanvasGradient, ...pts: number[]) {
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.moveTo(pts[0], pts[1]);
+  for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+  ctx.closePath();
+  ctx.fill();
+}
+function lacquer(top: number, height: number, ...colors: string[]) {
+  const g = ctx.createLinearGradient(0, top, 0, top + height);
+  colors.forEach((col, i) => g.addColorStop(i / (colors.length - 1), col));
+  return g;
+}
+function blaster(g: number, c: string, t: number) {
+  const ink = "#10112c",
+    accent = tint[g],
+    len = [39, 44, 34, 57, 45, 42][g];
+  const enamel = lacquer(-7, 14, "#fff", "#dbe7ff", "#7991bc", "#344277");
+  box(6, -4, len - 8, 9, ink, 3);
+  box(6, -7, 23, 16, ink, 4);
+  box(8, -5, 18, 11, enamel, 3);
+  box(18, -5, 4, 11, g ? accent : "#ff7523", 1);
+  if (g === 3) {
+    box(14, -12, 16, 6, ink);
+    box(24, -11, 5, 4, "#58fcff");
+    box(28, -2, 26, 2, "#8392c9");
+    box(48, -5, 9, 10, ink, 1);
+  } else if (g === 2) {
+    box(21, -9, 15, 18, ink, 2);
+    for (const y of [-6, 1])
+      box(23, y, 11, 5, lacquer(y, 5, "#fff", "#ed4a48", "#913350"), 1);
+  } else if (g >= 4) {
+    ring(30, 0, 14, ink, 1, true);
+    ring(30, 0, 11, accent, 2);
+    ctx.save();
+    ctx.translate(30, 0);
+    ctx.rotate(t * 0.004);
+    for (let i = 0; i < 3; i++) {
+      ctx.rotate((Math.PI * 2) / 3);
+      cut(accent, -6, -8, 6, -8, 3, -3, -3, -3);
+    }
+    ring(0, 0, 2, "#fff", 1, true);
+    ctx.restore();
+  } else {
+    box(24, -(g ? 10 : 7), len - 22, g ? 21 : 15, ink);
+    box(
+      26,
+      g ? -8 : -5,
+      len - 26,
+      g ? 17 : 11,
+      lacquer(-6, 12, "#ffe285", "#ff9732", "#ba3525"),
+      3,
+    );
+    box(len - 6, g ? -7 : -5, 6, g ? 15 : 11, ink, 2);
+    box(len - 4, -3, 3, 7, "#87ffff", 2);
+  }
+  box(7, 1, 13, 11, ink, 5);
+  box(9, 2, 9, 7, lacquer(2, 7, c, "#26389b"));
+}
+const landings = new Map<number, number>();
+const lastVy = new Map<number, number>();
+
 function pilot(p: Pilot, t: number) {
   const c = colors[p.c],
     d = Math.cos(p.a) < 0 ? -1 : 1,
@@ -566,15 +854,66 @@ function pilot(p: Pilot, t: number) {
     ctx.fillStyle = "#10112c78";
     ctx.fill();
   }
-  box(-39, -52, 78, 19, ink + "de", 9);
+  if (
+    Math.abs(p.x - cx) > innerWidth / scale / 2 + 85 ||
+    Math.abs(p.y - cy) > innerHeight / scale / 2 + 100
+  ) {
+    ctx.restore();
+    return;
+  }
+  if (state.crown === p.id) {
+    ctx.save();
+    ctx.shadowColor = "#ff8f00";
+    ctx.shadowBlur = 10;
+    cut(
+      "#ffe14c",
+      -14,
+      -59,
+      -18,
+      -74,
+      -8,
+      -67,
+      0,
+      -80,
+      8,
+      -67,
+      18,
+      -74,
+      14,
+      -59,
+    );
+    ctx.restore();
+  }
+  box(-39, -52, 78, 19, p.id === id ? "#124465" : ink + "e6", 9);
   label(p.name.slice(0, 10), 0, -39, 11);
   box(-26, -34, 0.52 * p.h, 3, c);
+  if (p.dashTime || (p.buff && p.power === 2)) {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (let k = 0; k < 7; k++)
+      box(
+        -p.v * 2 - 20,
+        Math.sin(k * 8) * 15,
+        Math.abs(p.v) * 2 + 15,
+        2,
+        "#3affff88",
+      );
+    ctx.restore();
+  }
   if (p.safe || p.buff) {
     const col = p.buff ? (p.power === 1 ? "#aa7aff" : "#fcff58") : "#62ffff";
     ring(0, 0, 30, col + "36", 1, true);
     ring(0, 0, 30 + Math.sin(t / 75) * 2, col, 2);
   }
-  ctx.scale(d, 1);
+  if ((lastVy.get(p.id) || 0) > 7 && p.w === 0 && land.solid(p.x, p.y + 24))
+    landings.set(p.id, t);
+  lastVy.set(p.id, p.w);
+  const squash = el("still").checked
+    ? 0
+    : Math.max(0, 1 - (t - (landings.get(p.id) ?? -500)) / 160) * 0.18;
+  ctx.translate(0, 20 * squash);
+  ctx.scale(d * (1 + squash), 1 - squash);
+  ctx.rotate(Math.max(-0.17, Math.min(0.17, p.v * d * 0.009)));
   for (const k of [-1, 1])
     box(
       -6 + k * 7,
@@ -608,61 +947,126 @@ function pilot(p: Pilot, t: number) {
     }
     ctx.restore();
   }
-  box(-21, -7, 12, 22, ink);
-  box(-18, -4, 6, 14, "#ffad34");
-  box(-14, -6, 29, 22, ink, 8);
-  box(-10, -3, 21, 15, c);
-  ctx.translate(0, Math.sin(t / 190) * 1.3);
+  const flashHit = t - (injuries.get(p.id) ?? -999) < 90 && !el("dim").checked;
+  const metal = lacquer(-27, 34, "#f0ffff", c, c, "#182959");
+  box(-23, -8, 14, 23, ink, 6);
+  box(-21, -5, 10, 16, lacquer(-5, 16, "#ffdf6a", "#ff8829", "#ae2334"), 4);
+  box(-21, 6, 10, 3, "#ffeec0", 1);
+  box(-14, -5, 27, 22, ink, 9);
+  box(-11, -2, 21, 16, lacquer(0, 15, "#fff", "#94a8d7", "#263069"), 6);
+  cut("#26244e", -9, 3, -5, 1, 10, 10, 6, 14);
+  box(-4, 7, 8, 6, c, 1);
+  const wind = Math.sin(t * 0.015) * 5,
+    tail = 28 + Math.abs(p.v) * 0.56;
+  cut(
+    "#be3125",
+    -8,
+    0,
+    -tail,
+    wind - 4,
+    -tail - 7,
+    wind - 1,
+    -tail,
+    wind + 7,
+    -7,
+    7,
+  );
+  cut(
+    "#ff9423",
+    -4,
+    3,
+    -tail + 4,
+    wind,
+    -tail - 11,
+    wind + 3,
+    -tail - 3,
+    wind + 9,
+    -9,
+    7,
+  );
+  box(-14, 1, 28, 8, "#ff6a24", 4);
+  ctx.save();
+  ctx.translate(0, Math.sin(t / 180) * 1.05);
+  ctx.rotate(Math.sin(p.a) * 0.16);
   for (const k of [-1, 1]) {
     ctx.save();
-    ctx.translate(k * 13, -20);
-    ctx.rotate(k * 0.45);
-    box(-6, -10, 12, 17, ink);
-    box(-3, -7, 6, 11, c);
+    ctx.scale(k, 1);
+    cut(ink, 5, -21, 19, -34, 22, -10);
+    cut("#ffbd23", 11, -21, 17, -28, 19, -15);
     ctx.restore();
   }
-  box(-21, -24, 43, 31, ink, 14);
-  box(-18, -22, 38, 26, c, 13);
-  box(-13, -20, 18, 4, "#ffffffaa");
-  box(-12, -17, 33, 18, ink, 9);
-  for (const x of [-4, 10]) box(x, -13, 5, t % 3400 < 110 ? 2 : 9, "#adffff");
+  box(-22, -26, 45, 33, ink, 16);
+  box(-20, -24, 41, 29, flashHit ? "white" : metal, 14);
+  box(-13, -22, 14, 3, "#ffffffa8");
+  box(-14, -18, 36, 21, ink, 10);
+  box(-12, -16, 32, 16, lacquer(-16, 16, "#2459ac", "#111331", "#070d2d"), 9);
+  cut("#67bfff4d", -10, -12, -5, -16, 2, -16, -5, -6);
+  for (const k of [-1, 1]) {
+    ctx.save();
+    ctx.translate(5 + k * 8, -7);
+    ctx.rotate(-k * 0.39);
+    ctx.shadowColor = "#3cffff";
+    ctx.shadowBlur = 5;
+    box(-5, -2, 10, t % 3400 < 90 ? 1 : 4, "#dcffff", 3);
+    ctx.restore();
+  }
+  ring(-17, -6, 6, ink, 1, true);
+  ring(-17, -6, 4, "#ff9926", 1, true);
+  box(-19, -9, 3, 4, "#ffe3a7");
+  ctx.restore();
+  ctx.translate(4, 5);
   ctx.rotate(d === 1 ? p.a : Math.PI - p.a);
-  const fire = Math.max(0, 1 - (t - (recoil.get(p.id) ?? -500)) / 135);
+  const fire = Math.max(0, 1 - (t - (recoil.get(p.id) ?? -500)) / 125);
   ctx.translate(-fire * 7, 0);
   if (fire) {
-    ring(44, 0, fire * 13, "#ffb32ccc", 0, true);
-    ring(45, 0, fire * 8, "white", 0, true);
+    ctx.save();
+    ctx.translate([39, 44, 34, 57, 45, 42][p.g], 0);
+    ctx.scale(fire, fire);
+    ctx.globalCompositeOperation = "lighter";
+    cut("#ff9f26", 0, -5, 14, -15, 11, -6, 35, -2, 12, 4, 19, 13, 0, 5);
+    cut("#fff2b0", 0, -4, 23, 0, 0, 5);
+    ctx.restore();
   }
-  if (p.g === 3) {
-    box(18, -3, 39, 6, ink);
-    box(12, -11, 16, 6, "#37cdee");
-  }
-  if (p.g === 2) box(24, 6, 11, 9, "#fc4353");
-  if (p.g >= 4) {
-    ring(32, 1, 14, ink, 0, true);
-    ring(32, 1, 10, tint[p.g], 4);
-  }
-  box(3, -5, p.g ? 40 : 34, p.g ? 16 : 11, ink);
-  box(8, -3, 22, 6, p.g ? tint[p.g] : "#adb7dc");
-  box(12, 2, 11, 9, c);
-  box(32, -6, 6, p.g ? 18 : 12, "#4d537b");
+  blaster(p.g, c, t);
   ctx.restore();
 }
+let lastFrame = 0;
 function frame(t: number) {
   requestAnimationFrame(frame);
-  if (!me || !menu.hidden) return;
+  if (!me || !menu.hidden || (prefs.open && local)) return;
   const w = innerWidth,
     h = innerHeight;
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w;
     canvas.height = h;
   }
-  scale = Math.max(w / 1700, h / 960, Math.min(w / 1160, h / 650));
+  scale = Math.max(
+    w / 1840,
+    h / 1000,
+    Math.min(w / 1160, h / 650) * [1.22, 1, 0.82][choice("zoom")],
+  );
+  const u = Math.min(1, Math.max(0, (t - stepAt) / 50));
+  const pose =
+    localPrev && dist(me, localPrev) < 110
+      ? {
+          ...me,
+          x: localPrev.x + (me.x - localPrev.x) * u,
+          y: localPrev.y + (me.y - localPrev.y) * u,
+        }
+      : { ...me };
+  if (!touch)
+    pose.a = Math.atan2(
+      (my - h / 2) / scale + cy - pose.y,
+      (mx - w / 2) / scale + cx - pose.x,
+    );
   const follow = (v: number, len: number, size: number) =>
     Math.max(size / 2, Math.min(len - size / 2, v));
-  const smoothing = el("still").checked ? 1 : 0.21;
-  const lookX = follow(me.x + me.v * 4, W, w / scale),
-    lookY = follow(me.y + me.w * 2, H, h / scale);
+  const smoothing = el("still").checked
+    ? 1
+    : 1 - Math.exp(-Math.min(55, t - lastFrame) / 78);
+  lastFrame = t;
+  const lookX = follow(pose.x + pose.v * 3, W, w / scale),
+    lookY = follow(pose.y + pose.w * 1.4, H, h / scale);
   cx = follow(
     Math.abs(lookX - cx) > 420 ? lookX : cx + (lookX - cx) * smoothing,
     W,
@@ -749,9 +1153,9 @@ function frame(t: number) {
     label(guns[d.g], 0, -24, 11);
     ctx.restore();
   }
-  const blend = Math.max(0,Math.min(1, (t - last) / 100));
+  const blend = Math.max(0, Math.min(1, (t - last) / (local ? 50 : 100)));
   function interp<T extends { x: number; y: number }>(p: T, old?: T) {
-    return !old || Math.hypot(old.x - p.x, old.y - p.y) > 120
+    return !old || Math.hypot(old.x - p.x, old.y - p.y) > 185
       ? p
       : {
           ...p,
@@ -763,7 +1167,7 @@ function frame(t: number) {
     if (!p.dead && p.online)
       pilot(
         p.id === id
-          ? me
+          ? pose
           : interp(
               p,
               previous.ps.find((o) => o.id === p.id),
@@ -773,13 +1177,7 @@ function frame(t: number) {
   for (const shot of state.shots) {
     const s = interp(
       shot,
-      previous.shots.find(
-        (o) =>
-          o.id === shot.id &&
-          o.life === shot.life + 2 &&
-          o.g === shot.g &&
-          o.v === shot.v,
-      ),
+      previous.shots.find((o) => o.uid === shot.uid),
     );
     ctx.save();
     ctx.translate(s.x, s.y);
@@ -810,14 +1208,39 @@ function frame(t: number) {
     ctx.restore();
   }
   fx = fx.filter((f) => {
-    const big = f.kind === "boom",
-      hole = f.z === 142;
-    const u = Math.max(0,t - f.t) / (big ? 760 : 300);
+    const big = f.kind === "boom";
+    const u =
+      Math.max(0, t - f.t) /
+      (big ? 760 : f.kind === "ko" ? 670 : f.kind === "hit" ? 460 : 290);
     if (u > 1) return false;
     ctx.save();
     ctx.globalAlpha = 1 - u;
     ctx.translate(f.x, f.y);
-    if (f.kind === "ray") {
+    if (f.kind === "ko") {
+      for (let i = 0; i < 18; i++) {
+        ctx.save();
+        ctx.rotate(i * 2.4);
+        ctx.translate(Math.sqrt(u) * (45 + i * 4), 0);
+        ctx.rotate(u * 13 + i);
+        box(-5, -3, 11, 7, colors[i % 8], 1);
+        ctx.restore();
+      }
+      ctx.rotate(-0.18);
+      box(-24, -15, 48, 27, "#141331", 6);
+      label("KO!", 0, 6, 19);
+    } else if (f.kind === "hit" && f.z === id && f.name !== id) {
+      ctx.globalAlpha = 1 - u * 0.68;
+      ctx.strokeStyle = "#140d25";
+      ctx.lineWidth = 4;
+      ctx.font = "1000 17px system-ui";
+      ctx.textAlign = "center";
+      ctx.strokeText(String(f.angle), 12, -30 - u * 39);
+      label(String(f.angle), 12, -30 - u * 39, 17);
+    } else if (f.kind === "dash") {
+      ctx.scale(f.z, 1);
+      for (let i = 0; i < 6; i++)
+        box(-80 - u * 35, i * 6 - 18, (1 - u) * (25 + 11 * i), 2, "#75ffff");
+    } else if (f.kind === "ray") {
       ctx.strokeStyle = "#99ffff";
       ctx.lineWidth = 6;
       ctx.beginPath();
@@ -861,30 +1284,114 @@ function frame(t: number) {
     box(0, 0, w, h, "#fff1b7");
     ctx.globalAlpha = 1;
   }
-  box(12, 12, 176, 64, "#10122ee6", 14);
-  label(guns[me.g] + "   " + (me.g ? me.ammo : "∞"), 99, 34);
-  box(24, 43, 1.5 * Math.max(0, me.h), 8, "#89ff72");
-  box(24, 57, 1.5 * me.fuel, 6, "#45eeff");
-  box(w / 2 - 65, 12, 130, 36, "#10122ee6", 18);
+  const opaque = "#0b102aed",
+    cyan = "#69f7ff";
+  box(11, 11, 196, 81, opaque, 13);
+  box(18, 19, 43, 32, "#35406a", 8);
+  ctx.save();
+  ctx.translate(16, 34);
+  ctx.scale(0.78, 0.78);
+  blaster(me.g, colors[id % 8], t);
+  ctx.restore();
+  label(guns[me.g], 113, 34, 13);
+  label(me.g ? String(me.ammo) : "∞", 184, 35, 17);
+  label("HP", 31, 61, 10);
+  label("JET", 31, 79, 10);
+  box(47, 53, 149, 8, "#333b59");
+  box(47, 71, 149, 7, "#333b59");
+  box(47, 53, 1.49 * Math.max(0, me.h), 8, me.h <= 30 ? "#ff5465" : "#87f878");
+  box(47, 71, 1.49 * me.fuel, 7, cyan);
+  for (let i = 1; i < 5; i++) box(47 + 29.8 * i, 53, 2, 8, opaque, 0);
+  const seconds = Math.max(0, Math.ceil((4200 - state.t) / 20));
+  const order = ranked(state.ps);
+  box(w / 2 - 77, 12, 154, 49, opaque, 12);
   label(
-    Math.ceil((4200 - state.t) / 20) + "s   •   " + me.k + " KO",
+    Math.floor(seconds / 60) +
+      ":" +
+      String(seconds % 60).padStart(2, "0") +
+      "   •   " +
+      points(me) +
+      " / 15",
     w / 2,
-    35,
+    32,
+    15,
   );
-  box(w - 202, 12, 136, 36, "#171631de", 18);
+  label(
+    "#" +
+      (order.findIndex((o) => o.id === id) + 1) +
+      "    " +
+      modes[state.mode].toUpperCase(),
+    w / 2,
+    49,
+    10,
+  );
+  if (state.crown) {
+    const king = state.ps.find((o) => o.id === state.crown);
+    if (king) {
+      box(w / 2 - 87, 65, 174, 23, "#69380be0", 10);
+      label(
+        "♛  " +
+          (king.id === id ? "YOU" : king.name) +
+          "   +1 in " +
+          Math.max(0, Math.ceil((state.nextAward - state.t) / 20)) +
+          "s",
+        w / 2,
+        81,
+        11,
+      );
+    }
+  }
+  box(w - 209, 12, 143, 42, opaque, 10);
   label(
     powers[me.power] + " " + (me.cd ? Math.ceil(me.cd / 20) + "s" : "◆"),
-    w - 134,
-    35,
+    w - 137,
+    29,
+    13,
   );
-  if (state.t < 125 && !touch && w > 730) {
+  label(
+    me.dashCd ? "Dash  " + (me.dashCd / 20).toFixed(1) + "s" : "Dash ready",
+    w - 137,
+    45,
+    10,
+  );
+  let line = 0;
+  for (const k of feed)
+    if (k.end > t) {
+      const y = 101 + line++ * 24;
+      box(12, y, 194, 21, "#0b102aba", 6);
+      label(k.text, 109, y + 14, 10);
+    }
+  if (streakTime && t - streakTime < 1350 && !me.dead) {
+    const y = h * 0.36 - (t - streakTime) * 0.02;
+    box(w / 2 - 67, y - 22, 134, 31, "#271447dd", 10);
+    label(streakText, w / 2, y, 17);
+  }
+  if (wound && t - wound < 550 && !me.dead) {
+    const px = w / 2 + (pose.x - cx) * scale,
+      py = h / 2 + (pose.y - cy) * scale;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(woundAngle);
+    ctx.globalAlpha = Math.min(1, (550 - t + wound) / 280);
+    cut("#ff345e", 59, -12, 79, 0, 59, 12, 65, 0);
+    ctx.restore();
+  }
+  if (state.t > 110 && !me.dead && me.h < 65 && me.regen === 0) {
+    box(12, 94, 100, 18, opaque, 7);
+    label("+ RECOVERING", 62, 107, 10);
+  }
+  if (state.t < 110 && !touch && w > 730) {
     box(w / 2 - 264, h - 44, 528, 32, "#131331db", 16);
     label(
-      "A / D   MOVE      W   JUMP / JET      CLICK   FIRE      E   SWAP      Q   POWER",
+      "A/D MOVE   W JET   S DIVE   SHIFT DASH   E SWAP   Q POWER   F USE",
       w / 2,
       h - 23,
       13,
     );
+  }
+  if (touch) {
+    pads[5].textContent = me.dashCd ? (me.dashCd / 20).toFixed(1) : "DASH";
+    pads[3].textContent = me.cd ? Math.ceil(me.cd / 20) + "s" : "POWER";
   }
   if (touch) {
     const pos = pads[1].getBoundingClientRect();
@@ -899,10 +1406,28 @@ function frame(t: number) {
       );
   }
   if (!touch) {
+    if (me.delay) {
+      ctx.strokeStyle = "#ffdf7e";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(
+        mx,
+        my,
+        14,
+        -Math.PI / 2,
+        Math.PI *
+          (1.5 - 2 * Math.min(1, me.delay / [2, 15, 12, 24, 18, 18][me.g])),
+      );
+      ctx.stroke();
+    }
     ring(mx, my, 9, "#161331", 3);
     ring(mx, my, 8, t < hitUntil ? "#ff3863" : "white", t < hitUntil ? 5 : 2);
   }
   compass(w, h);
-  if (me.dead) label("Respawning…", w / 2, h / 2, 24);
+  if (me.dead) {
+    box(w / 2 - 155, h / 2 - 44, 310, 88, opaque, 18);
+    label("KO  •  " + deathBy, w / 2, h / 2 - 7, 19);
+    label("Back in " + (me.dead / 20).toFixed(1) + "s", w / 2, h / 2 + 20, 15);
+  }
 }
 requestAnimationFrame(frame);
