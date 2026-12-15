@@ -1,5 +1,15 @@
+import { shards, beacon, radius, capture } from "./rush.ts";
 import { glow, lamp, fracture, fragments, resetChips } from "./impact.ts";
-import { points, ranked, standings, record } from "./league.ts";
+import {
+  points,
+  ranked,
+  standings,
+  record,
+  gain,
+  openCareer,
+  career,
+  trails,
+} from "./league.ts";
 import {
   foreground,
   blastFX,
@@ -86,9 +96,15 @@ colors.forEach((c, i) => {
   el("palette").append(b);
   if (!i) b.click();
 });
-const modes = ["Classic Riot", "Total Mayhem", "Crown Chase"];
+const modes = ["Classic Riot", "Total Mayhem", "Crown Chase", "Rift Rush"];
 const board = el("board");
 el("record").textContent = record();
+let trail = career().trail;
+const profile = document.getElementById("career") as HTMLDialogElement;
+el("record").onclick = () => openCareer(profile);
+profile.onclose = () => {
+  trail = career().trail;
+};
 for (const name of [
   "master",
   "sfx",
@@ -123,6 +139,7 @@ function modeHelp() {
     "First to 15 KOs. Ride updrafts. Blast gold seams for rare gear.",
     "Faster legendary drops and half power cooldowns.",
     "Hunt the crown for double points. Hold it for 20s to score.",
+    "Hold the moving rift alone for 4s or land 3 KOs for +1.",
   ][choice("solomode")];
 }
 modeHelp();
@@ -142,7 +159,7 @@ el("create").onclick = async () => {
 };
 el("join").onclick = () => join();
 function send(m: any) {
-  if (ws?.readyState === 1) ws.send(JSON.stringify({ ...m, version: 4 }));
+  if (ws?.readyState === 1) ws.send(JSON.stringify({ ...m, version: 5 }));
 }
 function join() {
   if (ws && ws.readyState < 2) return;
@@ -272,6 +289,11 @@ function showScore() {
     c.fillStyle = "#60d9ff";
     c.fillRect(x / 18 - 1, y / 18, 2, (end - y) / 18);
   }
+  if (state.mode === 3) {
+    const b = beacon(state.t);
+    dot(b, "#ffe068", 7);
+    dot({ x: b.nx, y: b.ny }, "#fff", 4);
+  }
   for (const gate of gates) dot(gate, "#c28bff", 5);
   for (const v of state.vaults)
     if (v.ready <= state.t && me && dist(me, v) < 700) dot(v, "#ffce54", 4);
@@ -348,7 +370,8 @@ function receive(m: any) {
     if (m.phase === 2 && previous.phase !== 2 && !m.full) {
       const won = sorted[0].id === id;
       sound(won ? "win" : "loss");
-      if (sorted.length > 1) el("record").textContent = record(p, won);
+      if (sorted.length > 1)
+        el("record").textContent = record(p, won, modes[m.mode]);
     }
     el("heading").textContent =
       m.phase === 2
@@ -363,6 +386,8 @@ function receive(m: any) {
       medal.textContent = best.best
         ? "Longest streak • " + best.name + " × " + best.best
         : "No eliminations";
+      if (sorted.length > 1 && !m.full)
+        medal.textContent += "   •   +" + gain(p, sorted[0].id === id) + " XP";
       el("list").append(medal);
     } else
       el("list").innerText = sorted
@@ -507,6 +532,111 @@ function landmarks(t: number) {
     ctx.restore();
   }
 }
+function hazards(t: number, w: number, h: number) {
+  for (const [i, s] of shards.entries()) {
+    if (Math.abs(s.x - cx) > w / 2 + 70 || Math.abs(s.y - cy) > h / 2 + 70)
+      continue;
+    const fuse = state.fuses.find((f) => f.index === i);
+    if (!fuse && state.spent.includes(i)) continue;
+    const pulse = Math.sin(t * 0.005 + i),
+      hot = fuse && fuse.left % 4 < 2;
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    if (fuse) {
+      ring(0, 0, 94, "#ff272644", 1, true);
+      ring(0, 0, 94, "#ff725d", 2);
+      ring(0, 0, 20 + fuse.left * 3, "#fff2a6", 2);
+    }
+    glow(ctx, 0, 0, 42 + 4 * pulse, hot ? "#ffca4cd9" : "#ff114886");
+    ctx.translate(0, pulse * 2);
+    cut("#32122e", 0, -23, 17, -3, 11, 13, 0, 22, -14, 10, -16, -4);
+    cut(
+      hot ? "#fff9d5" : "#ff3958",
+      0,
+      -19,
+      13,
+      -3,
+      9,
+      10,
+      0,
+      17,
+      -11,
+      8,
+      -12,
+      -3,
+    );
+    cut("#ffb277", 0, -19, -1, -3, -12, -3);
+    cut("#9e1646", -1, -3, 13, -3, 0, 17);
+    cut("#fffac8", 0, -12, 4, -1, 0, 6, -4, -1);
+    for (const sign of [-1, 1]) {
+      ctx.scale(sign, 1);
+      cut("#30122e", 8, -9, 18, -11, 17, 6, 9, 11, 6, 7, 11, 0);
+      cut("#ffc846", 11, -6, 16, -8, 15, 1, 11, 4);
+    }
+    ctx.restore();
+  }
+  if (state.mode !== 3) return;
+  const b = beacon(state.t),
+    col =
+      state.control < 0
+        ? "#ff655d"
+        : state.control === id
+          ? "#5bffcd"
+          : "#ffe068";
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ring(0, 0, radius, col + "19", 1, true);
+  ctx.setLineDash([16, 8]);
+  ctx.lineDashOffset = -t * 0.022;
+  ring(0, 0, radius, col, 3);
+  ctx.setLineDash([]);
+  for (let i = 0; i < 16; i++) {
+    const a = t * 0.001 + (i * Math.PI) / 8;
+    const x = radius * Math.cos(a),
+      y = radius * Math.sin(a);
+    box(x - 1, y - 9, 2, 18, col);
+  }
+  glow(ctx, 0, 0, 82, col + "60");
+  ctx.rotate(t * 0.001);
+  for (let j = 0; j < 4; j++) {
+    ctx.rotate(Math.PI / 2);
+    cut(col, -14, -20, 0, -37, 14, -20, 0, -26);
+  }
+  ctx.restore();
+}
+function rushHud(w: number, h: number) {
+  const b = beacon(state.t),
+    owner = state.ps.find((p) => p.id === state.control);
+  const col =
+    state.control < 0
+      ? "#ff8268"
+      : state.control === id
+        ? "#5bffcd"
+        : "#ffe068";
+  const text =
+    state.control < 0
+      ? "CONTESTED"
+      : owner
+        ? (owner.id === id ? "HOLD" : owner.name.slice(0, 10)) +
+          " • " +
+          ((capture - state.held) / 20).toFixed(1) +
+          "s"
+        : "TAKE THE RIFT";
+  box(w / 2 - 100, 64, 200, 28, "#15132cf5", 9);
+  label(text + "  /  " + Math.ceil(b.left / 20) + "s", w / 2, 81, 11);
+  box(w / 2 - 90, 86, (180 * state.held) / capture, 3, col);
+  const dx = (b.x - cx) * scale,
+    dy = (b.y - cy) * scale;
+  if (Math.abs(dx) < w / 2 - 40 && Math.abs(dy) < h / 2 - 76) return;
+  const k = Math.min((w / 2 - 55) / Math.abs(dx), (h / 2 - 108) / Math.abs(dy));
+  ctx.save();
+  ctx.translate(w / 2 + dx * k, h / 2 + dy * k);
+  ctx.rotate(Math.atan2(dy, dx));
+  cut("#211733", 23, 0, -10, -17, -4, 0, -10, 17);
+  cut(col, 18, 0, -6, -12, 0, 0, -6, 12);
+  ctx.restore();
+}
+
 function compass(w: number, h: number) {
   if (!me) return;
   const mw = w < 800 ? 114 : 160,
@@ -514,7 +644,7 @@ function compass(w: number, h: number) {
     y = 60;
   box(x - 4, y - 5, mw + 8, mw * 0.4 + 26, "#100d26d9", 10);
   minimap(ctx, x, y, mw);
-  const dot = (p: Pilot, col: string, r: number) =>
+  const dot = (p: { x: number; y: number }, col: string, r: number) =>
     ring(x + (p.x / W) * mw, y + (p.y / H) * mw * 0.4, r, col, 1, true);
   // Brief intermittent contacts leave time to hide between pulses.
   const pulse = state.t % 104;
@@ -522,8 +652,49 @@ function compass(w: number, h: number) {
     for (const p of state.ps)
       if (p.online && !p.dead && p !== me && p.id !== id)
         dot(p, "#ff677d", 2.8);
+  if (state.mode === 3) dot(beacon(state.t), "#ffe068", 5);
   const crown = state.ps.find((p) => p.id === state.crown);
   if (crown) dot(crown, "#ffd03b", 5);
+  if (!me.dead && (pulse < 26 || crown)) {
+    const self = me;
+    const target =
+      crown && crown.id !== id
+        ? crown
+        : pulse < 26
+          ? state.ps
+              .filter((o) => o.id !== id && o.online && !o.dead)
+              .sort((a, b) => dist(self, a) - dist(self, b))[0]
+          : undefined;
+    if (
+      target &&
+      (Math.abs(target.x - cx) * scale > w / 2 ||
+        Math.abs(target.y - cy) * scale > h / 2)
+    ) {
+      const angle = Math.atan2(target.y - self.y, target.x - self.x);
+      const x = w / 2 + (self.x - cx) * scale + Math.cos(angle) * 86;
+      const y = h / 2 + (self.y - cy) * scale + Math.sin(angle) * 86;
+      ctx.save();
+      ctx.translate(
+        Math.max(24, Math.min(w - 24, x)),
+        Math.max(24, Math.min(h - 24, y)),
+      );
+      ctx.rotate(angle);
+      ctx.globalAlpha = target === crown ? 1 : Math.min(1, (26 - pulse) / 8);
+      cut("#150d33", 16, 0, -8, -12, -4, 0, -8, 12);
+      cut(
+        target === crown ? "#ffda53" : "#ff5374",
+        12,
+        0,
+        -5,
+        -8,
+        -1,
+        0,
+        -5,
+        8,
+      );
+      ctx.restore();
+    }
+  }
   dot(me, "#76ffeb", 3.5);
   label(
     zone(me.x, me.y) + "  ◆ " + me.gems,
@@ -730,6 +901,14 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
       sound("kill");
     }
   }
+  if (kind === "claim" && z === id) {
+    say("Rift secured   +1");
+    sound("kill");
+  }
+  if (kind === "shift") {
+    say("Rift moved  •  " + zone(x, y));
+    sound("ready");
+  }
   if (kind === "hold") {
     const p = state.ps.find((p) => p.id === z);
     if (p)
@@ -766,7 +945,8 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
   if (kind === "hit" && name === id) kick = 4;
   if (kind === "hit" && z === id && name !== id)
     hitUntil = performance.now() + 150;
-  if (kind !== "dash" && Math.hypot(x - cx, y - cy) < 740) sound(kind, z);
+  if (kind !== "dash" && Math.hypot(x - cx, y - cy) < 740)
+    sound(kind, z, (x - cx) / 700);
   if (!nearby && kind !== "ray") return;
   if (fx.length > 128) fx.shift();
 
@@ -960,12 +1140,13 @@ function pilot(p: Pilot, t: number) {
     ctx.rotate(Math.atan(p.v * d * 0.055));
     const length = 34 + Math.sin(t * 0.045) * 7;
     const aura = ctx.createRadialGradient(0, 10, 0, 0, 10, 38);
-    aura.addColorStop(0, "#66ffffd9");
+    const [, , base, hot] = trails[p.id === id ? trail : 0] || trails[0];
+    aura.addColorStop(0, hot + "d9");
     aura.addColorStop(1, "#008aff00");
     ctx.fillStyle = aura;
     ctx.fillRect(-38, -28, 76, 76);
     for (const k of [1, 0.6, 0.35]) {
-      ctx.fillStyle = k === 1 ? "#196bff" : k > 0.4 ? "#5ffcff" : "#ffffff";
+      ctx.fillStyle = k === 1 ? base : k > 0.4 ? hot : "#ffffff";
       ctx.beginPath();
       ctx.moveTo(-8 * k, 0);
       ctx.quadraticCurveTo(-7 * k, 16, Math.sin(t * 0.015) * 3, length * k);
@@ -975,7 +1156,7 @@ function pilot(p: Pilot, t: number) {
     for (let i = 0; i < 7; i++) {
       const v = (t / 330 + i * 0.143) % 1;
       ctx.globalAlpha = 1 - v;
-      box(Math.sin(i * 9) * v * 15, 10 + v * 54, 2, 7, "#cdfaff");
+      box(Math.sin(i * 9) * v * 15, 10 + v * 54, 2, 7, hot);
     }
     ctx.restore();
   }
@@ -1092,7 +1273,13 @@ function frame(t: number) {
       (mx - w / 2) / scale + cx - pose.x,
     );
   const follow = (v: number, len: number, size: number) =>
-    Math.max(size / 2, Math.min(len - size / 2, v));
+    Math.max(
+      size / 2 -
+        (len === H
+          ? Math.max(0, Math.min(169, 190 - pose.y * scale)) / scale
+          : 0),
+      Math.min(len - size / 2, v),
+    );
   const smoothing = el("still").checked
     ? 1
     : 1 - Math.exp(-Math.min(55, t - lastFrame) / 78);
@@ -1110,6 +1297,8 @@ function frame(t: number) {
     H,
     h / scale,
   );
+  // Keep the pilot outside the top HUD even at maximum thrust.
+  cy = Math.min(cy, pose.y + (h / 2 - Math.min(166, h * 0.4)) / scale);
   ctx.resetTransform();
   backdrop(ctx, cx, cy, w, h, el("still").checked ? 0 : t, el("low").checked);
   kick *= 0.86;
@@ -1118,6 +1307,23 @@ function frame(t: number) {
   ctx.translate(w / 2 + jitter * Math.sin(t), h / 2 + jitter * Math.cos(t));
   ctx.scale(scale, scale);
   ctx.translate(-cx, -cy);
+  if (cy < h / scale / 2) {
+    const edge = ctx.createLinearGradient(0, -170 / scale, 0, 36 / scale);
+    edge.addColorStop(0, "#1b1d4d00");
+    edge.addColorStop(0.8, "#16224955");
+    edge.addColorStop(1, "#16224900");
+    ctx.fillStyle = edge;
+    ctx.fillRect(cx - w / scale / 2, -170 / scale, w / scale, 206 / scale);
+    ctx.save();
+    ctx.strokeStyle = "#a9faff85";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([22, 15]);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(W, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
   terrain(ctx, land, cx, cy, w / scale, h / scale, el("still").checked ? 0 : t);
   if (!el("low").checked) {
     const depth = Math.max(0, Math.min(1, (cy - 1450) / 400));
@@ -1151,6 +1357,7 @@ function frame(t: number) {
     if (!el("still").checked) fragments(ctx, land, dt);
     else resetChips();
   } else resetChips();
+  hazards(el("still").checked ? 0 : t, w / scale, h / scale);
   landmarks(t);
   for (const b of state.fields) {
     const black = b.g === 5,
@@ -1274,7 +1481,51 @@ function frame(t: number) {
         ctx.fillStyle = smoke;
         ctx.fillRect(dx - sz, dy - sz, sz * 2, sz * 2);
       }
-      box(-14, -6, 19, 12, tint[s.g]);
+      if (s.g === 5) {
+        ctx.rotate(t * 0.008);
+        ring(0, 0, 12, "#1b0835", 1, true);
+        ring(0, 0, 11, "#c288ff", 2);
+        ctx.scale(1, 0.38);
+        ring(0, 0, 21, "#ffd2ff", 3);
+      } else {
+        const size = s.g === 4 ? 1.55 : 1;
+        ctx.scale(size, size);
+        cut(
+          "#241329",
+          -14,
+          -5,
+          -19,
+          -11,
+          -9,
+          -10,
+          -2,
+          -5,
+          6,
+          -5,
+          13,
+          0,
+          6,
+          5,
+          -2,
+          5,
+          -9,
+          10,
+          -19,
+          11,
+          -14,
+          5,
+        );
+        box(
+          -13,
+          -5,
+          18,
+          10,
+          lacquer(-5, 10, "#ffffff", tint[s.g], "#752445"),
+          3,
+        );
+        cut("#fc4e4d", 4, -5, 12, 0, 4, 5);
+        box(-11, -4, 3, 8, "#36214d");
+      }
     }
     ctx.restore();
   }
@@ -1320,7 +1571,29 @@ function frame(t: number) {
       ctx.stroke();
     } else if (f.kind === "fire") {
       ctx.rotate(f.angle);
-      box(15, 8 + u * 32, 8, 4, "#ffc54e");
+      if (u < 0.35 && !el("dim").checked) {
+        const flash = (1 - u / 0.35) * (f.z === 2 ? 47 : f.z ? 33 : 20);
+        ctx.save();
+        ctx.translate(f.z === 3 ? 54 : 36, 1);
+        cut(
+          tint[f.z],
+          0,
+          0,
+          flash * 0.45,
+          -flash * 0.45,
+          flash * 0.36,
+          -4,
+          flash,
+          0,
+          flash * 0.4,
+          4,
+          flash * 0.5,
+          flash * 0.45,
+        );
+        cut("#fffdd9", 0, -3, flash * 0.72, 0, 0, 3);
+        ctx.restore();
+      }
+      box(15 - u * 32, 8 + u * u * 74, 8, 4, "#ffc54e");
     } else {
       const rad = 28 * Math.sqrt(u),
         col = f.kind === "warp" ? "#b678ff" : "#ffa12c";
@@ -1396,6 +1669,7 @@ function frame(t: number) {
     49,
     10,
   );
+  if (state.mode === 3) rushHud(w, h);
   if (state.crown) {
     const king = state.ps.find((o) => o.id === state.crown);
     if (king) {

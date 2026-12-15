@@ -1,3 +1,4 @@
+import { beacon, shards } from "./rush.ts";
 import { W, H } from "./world.ts";
 import type { Game, Input, Pilot } from "./game.ts";
 
@@ -50,15 +51,18 @@ export class Brain {
       .filter(
         (b) =>
           !b.wait &&
-          g.l.visible(p, b) &&
           b.g !== 6 &&
           p.g < 4 &&
           range(b, p) < (b.g >= 4 ? 690 : 230) &&
+          g.l.visible(p, b) &&
           (!p.ammo || b.g >= 4 || (p.g === 0 && r > 200)),
       )
       .sort((a, b) => b.g - a.g || range(p, a) - range(p, b))[0];
-    const hazard = g.fields.find((b) => range(p, b) < (b.g === 4 ? 330 : 260));
-    const goal = pickup || enemy || { x: 800, y: 260 };
+    const hazard =
+      g.fuses.map((f) => shards[f.index]).find((s) => range(s, p) < 145) ||
+      g.fields.find((b) => range(p, b) < (b.g === 4 ? 330 : 260));
+    const objective = g.mode === 3 ? beacon(t) : null;
+    const goal = objective || pickup || enemy || { x: 800, y: 260 };
     let dx = goal.x - p.x,
       dy = goal.y - p.y;
     let wall = r;
@@ -76,12 +80,15 @@ export class Brain {
     }
     const blocked = wall < r;
     const grounded = !g.l.clear(p.x, p.y + 3);
-    if (!pickup && enemy && !blocked && r < 300) {
+    if (!objective && !pickup && enemy && !blocked && r < 300) {
       const desired = p.g === 2 ? 65 : 185;
       dx = (r - desired) * Math.sign(dx || 1) + zig * 70;
       dy -= 45 + Math.cos(phase / 15) * 50;
     }
-    if (blocked && range(p, goal) > 140) {
+    if (
+      (objective ? !g.l.visible(p, objective) : blocked) &&
+      range(p, goal) > 140
+    ) {
       if (t >= this.replan || range(this.route, p) < 36) {
         this.route = waypoint(g, p, goal);
         this.replan = t + 9;
@@ -108,12 +115,26 @@ export class Brain {
       (p.g === 3 ? 0 : Math.min(9, r / (p.g === 1 || p.g >= 4 ? 32 : 76))) *
       [0.24, 0.59, 0.85][level];
     const error = [0.23, 0.115, 0.046][level] * Math.sin(phase * 0.22);
-    const aim = enemy
-      ? Math.atan2(
-          enemy.y - p.y + enemy.w * lead,
-          enemy.x - p.x + enemy.v * lead,
-        ) + error
-      : 0;
+    const trap =
+      level > 0 &&
+      enemy &&
+      r < 610 &&
+      !blocked &&
+      shards.find(
+        (s, i) =>
+          range(enemy, s) < 88 &&
+          range(p, s) > 210 &&
+          !g.spent.includes(i) &&
+          g.l.visible(p, s),
+      );
+    const aim = trap
+      ? Math.atan2(trap.y - p.y, trap.x - p.x)
+      : enemy
+        ? Math.atan2(
+            enemy.y - p.y + enemy.w * lead,
+            enemy.x - p.x + enemy.v * lead,
+          ) + error
+        : 0;
     const explosive = p.g === 1 || p.g >= 4;
     const needExplosive = blocked && wall > 115 && r < 650;
     const swap =

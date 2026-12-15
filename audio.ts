@@ -11,6 +11,7 @@ function mix() {
   sfx.gain.value = value("sfx");
   music.gain.value = value("music") * 0.25;
 }
+let panorama = 0;
 function tone(
   f: number,
   end: number,
@@ -23,7 +24,12 @@ function tone(
   if (!ac || document.hidden) return;
   const t = ac.currentTime + start,
     g = ac.createGain();
-  g.connect(bus);
+  if (panorama && bus === sfx && ac.createStereoPanner) {
+    const pan = ac.createStereoPanner();
+    pan.pan.value = panorama;
+    g.connect(pan);
+    pan.connect(bus);
+  } else g.connect(bus);
   g.gain.setValueAtTime(0, t);
   g.gain.linearRampToValueAtTime(amp, t + 0.007);
   g.gain.exponentialRampToValueAtTime(0.001, t + d);
@@ -99,7 +105,12 @@ let combat = false;
 export function intensity(active: boolean) {
   combat = active;
 }
-export function sound(kind: string, g = 0) {
+export function sound(kind: string, g = 0, pan = 0) {
+  panorama = Number.isFinite(pan) ? Math.max(-0.92, Math.min(0.92, pan)) : 0;
+  play(kind, g);
+  panorama = 0;
+}
+function play(kind: string, g: number) {
   switch (kind) {
     case "kill":
       tone(580, 580, 0.12, 0.48, "triangle");
@@ -112,7 +123,27 @@ export function sound(kind: string, g = 0) {
     case "ready":
       tone(440, 880, 0.22, 0.13, "sine");
       break;
+    case "fuse":
+      for (let i = 0; i < 3; i++)
+        tone(
+          440 * 1.5 ** i,
+          560 * 1.5 ** i,
+          0.095,
+          0.35,
+          "triangle",
+          i * 0.083,
+        );
+      break;
     case "fire":
+      if (g === 2) {
+        tone(87, 33, 0.32, 0.9);
+        tone(3400, 1, 0.15, 0.3, "noise", 0.18);
+      }
+      if (g === 3) {
+        tone(1800, 120, 0.31, 0.38, "sawtooth");
+        tone(1100, 190, 0.47, 0.26, "sine", 0.12);
+      }
+      if (!g) tone(4400, 1, 0.045, 0.22, "noise", 0.033);
       tone(
         [240, 135, 170, 680, 88, 58][g],
         g === 5 ? 320 : 40,

@@ -258,3 +258,86 @@ test("Scarcity and telegraph for legendary replenishment", () => {
   g.step();
   assert(g.events.some((e) => e[0] === "drop"));
 });
+
+import { shards, contact, beacon, period, capture } from "../rush.ts";
+import { points, career, record } from "../league.ts";
+test("Rift Rush resets contested holds, pays the holder and rotates", () => {
+  const g = match();
+  g.mode = 3;
+  g.start();
+  g.t = 1;
+  const [a, b] = g.ps;
+  for (let i = 0; i < 10; i++) {
+    const p = beacon(i * period);
+    assert(g.l.clear(p.x, p.y));
+  }
+  Object.assign(a, beacon(0), { safe: 0 });
+  for (let i = 1; i < capture; i++) g.updateRush();
+  assert.equal(a.bonus, 0);
+  Object.assign(b, beacon(0), { safe: 0 });
+  g.updateRush();
+  assert.equal(g.control, -1);
+  assert.equal(g.held, 0);
+  b.x = 300;
+  for (let i = 0; i < capture; i++) g.updateRush();
+  assert.equal(a.bonus, 1);
+  a.k = 5;
+  assert.equal(points(a), 2);
+  g.t = period;
+  g.updateRush();
+  assert.equal(g.control, 0);
+  g.mode = 0;
+  g.start();
+  assert.equal(a.rush, false);
+  assert.equal(g.held, 0);
+});
+test("Shards carry the shooter's credit through three delayed blasts and reset", () => {
+  const g = match();
+  for (const [i, p] of shards.entries()) {
+    assert(g.l.clear(p.x, p.y));
+    assert.equal(contact(p.x, p.y), i);
+  }
+  const [a, b] = g.ps;
+  Object.assign(a, { x: 350, y: 510 });
+  g.inputs.set(a.id, { ...idle, f: true, a: 0 });
+  g.step();
+  g.inputs.clear();
+  assert.equal(g.fuses[0].index, 0);
+  assert(!g.ignite(0, b.id));
+  for (let i = 0; i < 16; i++) g.step();
+  assert.equal(g.l.rev, 1);
+  assert.equal(g.fuses[0].id, a.id);
+  for (let i = 0; i < 12; i++) g.step();
+  assert.equal(g.l.rev, 3);
+  assert.deepEqual(g.spent, [0, 1, 2]);
+  g.start();
+  assert.equal(g.spent.length, 0);
+  assert.equal(g.fuses.length, 0);
+});
+test("Career preserves existing records, caps top runs and rewards Rush captures", () => {
+  let data = JSON.stringify({ games: 1, wins: 1, kos: 8, best: 3 });
+  Object.defineProperty(globalThis, "localStorage", {
+    value: {
+      getItem: () => data,
+      setItem: (_, s) => {
+        data = s;
+      },
+    },
+    configurable: true,
+  });
+  try {
+    const p = player(1, "Pilot", 0, 0);
+    Object.assign(p, { rush: true, bonus: 1 });
+    assert.equal(career().xp, 100);
+    for (let i = 0; i < 12; i++) {
+      p.k = i;
+      record(p, false, "Rush");
+    }
+    assert.equal(career().history.length, 10);
+    assert.equal(career().history[0].k, 11);
+    assert.equal(career().captures, 12);
+    assert.equal(career().games, 13);
+  } finally {
+    delete globalThis.localStorage;
+  }
+});

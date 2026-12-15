@@ -410,7 +410,51 @@
       background: #70edee;
       color: #112143;
     }
-    #record {
+    #career {
+      width: min(94vw, 470px);
+      max-height: 90dvh;
+      overflow: auto;
+      border: 1px solid #57ffff66;
+      background: linear-gradient(145deg, #212850, #100d25);
+      padding: 23px;
+    }
+    #career::backdrop {
+      background: #070825cf;
+      backdrop-filter: blur(5px);
+    }
+    #career progress {
+      width: 100%;
+      accent-color: #58ffe3;
+    }
+    #career div {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+      margin: 10px 0;
+    }
+    #career button {
+      padding: 9px;
+      border: 2px solid transparent;
+      color: white;
+      margin: 0;
+      font-size: 13px;
+    }
+    #career small {
+      color: #7cf6ee;
+      letter-spacing: 1px;
+    }
+    #career p {
+      margin: 7px 0 10px;
+      font-size: 13px;
+    }
+    #career h2 {
+      margin: 8px 0;
+    }
+    #home #record {
+      background: #101633;
+      box-shadow: none;
+      padding: 5px;
+      min-height: 24px;
       text-align: center;
       margin: 10px 0 0;
       font-size: 12px;
@@ -693,6 +737,7 @@
           <option>Classic Riot</option>
           <option selected>Total Mayhem</option>
           <option>Crown Chase</option>
+          <option>Rift Rush</option>
         </select>
         <p id="modehelp"></p>
         <div id="soloopts">
@@ -722,7 +767,7 @@
             Join room
           </button>
         </div>
-        <p id="record"></p>
+        <button id="record"></button>
       </article>
       <article id="room" hidden>
         <p id="heading"></p>
@@ -747,7 +792,8 @@
         <select id="mode">
           <option>Classic Riot</option>
           <option>Total Mayhem</option>
-          <option>Crown Chase</option></select
+          <option>Crown Chase</option>
+          <option>Rift Rush</option></select
         ><button id="start">Launch</button
         ><button class="alt" onclick="location.href = '/'">Leave</button>
       </article>
@@ -782,6 +828,7 @@
     ><button onclick="prefs.close()">Done</button
     ><button class="alt" onclick="location.href = '/'">Exit to lobby</button>
   </dialog>
+  <dialog id="career"></dialog>
   <span id="msg"></span>
   <script type="module" src="/client.ts"></script>
 </html>

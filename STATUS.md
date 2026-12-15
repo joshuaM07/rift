@@ -2,6 +2,11 @@
 
 Live at https://rift-riot.joshapps.workers.dev/ on 16 December 2026. The deployed Worker embeds the Vite files because the connector supports module upload. Wrangler config uses separate Static Assets for subsequent CLI deploys. No plan changes.
 
+## Rift Rush · protocol 5
+
+- Solo and private room objective play with ten stops, server-owned captures, chain reactions, bot pursuit and directional sound. Local career, medals and selectable jet trails.
+- Run `npm test` for 18 simulation and storage checks. Use `python tests/rush.py` with the local server for mobile and desktop checks in disposable browser contexts.
+
 ## Frontier expansion · protocol 4
 
 - 11,520 × 4,608 terrain, projected side faces, revised radar and navigation, lift shafts and a timed collapse when a buried legendary is taken. Static sky and cliff textures remain.

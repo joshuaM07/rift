@@ -1,3 +1,13 @@
+import { points } from "./league.ts";
+import {
+  shards,
+  beacon,
+  contact,
+  radius,
+  capture,
+  period,
+  type Fuse,
+} from "./rush.ts";
 import { W, H, vents, spawnPads, build, loot, gates, vaults } from "./world.ts";
 export { W, H } from "./world.ts";
 import { Brain, botName } from "./bots.ts";
@@ -61,6 +71,7 @@ export function player(id: number, name: string, c: number, power: number) {
     best: 0,
     damage: 0,
     bonus: 0,
+    rush: false,
     assists: 0,
     last: -1,
     until: 0,
@@ -199,6 +210,46 @@ export function move(p: Pilot, i: Input, l: Land) {
 type Field = Point & { g: number; id: number; left: number };
 export class Game {
   fields: Field[] = [];
+  fuses: Fuse[] = [];
+  spent: number[] = [];
+  control = 0;
+  held = 0;
+  ignite(index: number | undefined, id: number, delay = 16) {
+    if (index === undefined || this.spent.includes(index)) return false;
+    this.spent.push(index);
+    this.fuses.push({ index, id, left: delay });
+    const { x, y } = shards[index];
+    this.events.push(["fuse", x, y, index, id]);
+    return true;
+  }
+  updateRush() {
+    const b = beacon(this.t);
+    if (this.t % period === 0) {
+      this.control = this.held = 0;
+      this.events.push(["shift", b.x, b.y]);
+    }
+    const inside = this.ps.filter(
+      (p) =>
+        p.online &&
+        !p.dead &&
+        !p.safe &&
+        dist(b, p) < radius &&
+        this.l.visible(b, p),
+    );
+    if (inside.length !== 1) {
+      this.control = inside.length ? -1 : 0;
+      this.held = 0;
+      return;
+    }
+    const p = inside[0];
+    if (p.id !== this.control) this.held = 0;
+    this.control = p.id;
+    if (++this.held >= capture) {
+      p.bonus++;
+      this.held = 0;
+      this.events.push(["claim", b.x, b.y, p.id]);
+    }
+  }
   serial = 0;
   crown = 0;
   nextAward = 0;
@@ -321,6 +372,12 @@ export class Game {
     const live = this.ps.filter((o) => o !== p && !o.dead && o.online && o.x);
     // Prefer a flank about three seconds out, with a steep penalty for spawn camping.
     const score = (b: Point) => {
+      if (this.mode === 3) {
+        const d = dist(b, beacon(this.t));
+        return (
+          -Math.abs(d - 720) - (live.some((o) => dist(b, o) < 470) ? 4500 : 0)
+        );
+      }
       if (!live.length) return 0;
       const range = Math.min(...live.map((o) => dist(b, o)));
       return range < 600 ? -10000 + range : -Math.abs(range - 1050);
@@ -364,6 +421,9 @@ export class Game {
     this.l = new Land();
     this.edits = [];
     this.shots = [];
+    this.control = this.held = 0;
+    this.fuses = [];
+    this.spent = [];
     this.events = [];
     this.phase = 1;
     this.t = 0;
@@ -382,6 +442,7 @@ export class Game {
         streak: 0,
         best: 0,
         bonus: 0,
+        rush: this.mode === 3,
         delay: 0,
         cd: 0,
       });
@@ -451,6 +512,8 @@ export class Game {
     this.l.apply(op);
     this.edits.push(op);
     this.events.push(["boom", s.x, s.y, r]);
+    for (let i = 0; i < shards.length; i++)
+      if (dist(shards[i], s) < r + 16) this.ignite(i, s.id, 6);
     for (const p of this.ps) {
       let d = dist(p, s),
         f = Math.max(0, 1 - d / (r * 1.45));
@@ -467,6 +530,11 @@ export class Game {
   step() {
     if (this.phase !== 1) return;
     this.t++;
+    const due = this.fuses.filter((f) => --f.left === 0);
+    if (due.length) {
+      this.fuses = this.fuses.filter((f) => f.left > 0);
+      for (const f of due) this.blast({ ...shards[f.index], id: f.id, g: 1 });
+    }
     if (this.mode === 2) {
       const live = this.ps.filter((o) => o.online && !o.dead);
       const royal = live.find((o) => o.id === this.crown);
@@ -575,6 +643,7 @@ export class Game {
             x += 3 * v;
             y += 3 * w;
             if (this.l.solid(x, y) || x < 0 || x >= W || y < 0 || y >= H) break;
+            if (this.ignite(contact(x, y), p.id)) break;
             const target = this.ps.find(
               (o) =>
                 o !== p &&
@@ -619,6 +688,13 @@ export class Game {
         s.y += s.w / n;
         if (s.x < 0 || s.x >= W || s.y < 0 || s.y > H) return false;
         const wall = this.l.solid(s.x, s.y);
+        if (
+          !wall &&
+          s.g !== 1 &&
+          s.g < 4 &&
+          this.ignite(contact(s.x, s.y), s.id)
+        )
+          return false;
         const p = wall
           ? null
           : this.ps.find(
@@ -657,12 +733,16 @@ export class Game {
       }
       return --s.life > 0;
     });
-    if (this.t >= 4200 || this.ps.some((p) => p.k + p.bonus >= 15))
-      this.phase = 2;
+    if (this.mode === 3) this.updateRush();
+    if (this.t >= 4200 || this.ps.some((p) => points(p) >= 15)) this.phase = 2;
   }
   state() {
     return {
       fields: this.fields,
+      fuses: this.fuses,
+      spent: this.spent,
+      control: this.control,
+      held: this.held,
       crown: this.crown,
       nextAward: this.nextAward,
       drops: this.drops,

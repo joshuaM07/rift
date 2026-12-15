@@ -11,7 +11,7 @@ const clients = [0, 1].map((c) => {
   w.frames = new Map();
   w.on("open", () =>
     w.send(
-      JSON.stringify({ type: "join", version: 4, name: "Pilot", power: 0, c }),
+      JSON.stringify({ type: "join", version: 5, name: "Pilot", power: 0, c }),
     ),
   );
   w.on("message", (data) => {
@@ -19,7 +19,14 @@ const clients = [0, 1].map((c) => {
     if (m.token) w.pilot = m.id;
     if (m.ps) {
       w.host = m.host;
-      w.frames.set(m.t, m.ps);
+      w.frames.set(m.t, {
+        ps: m.ps,
+        mode: m.mode,
+        control: m.control,
+        held: m.held,
+        spent: m.spent,
+        fuses: m.fuses,
+      });
     }
   });
   return w;
@@ -27,16 +34,25 @@ const clients = [0, 1].map((c) => {
 await wait(900);
 clients
   .find((w) => w.host === w.pilot)
-  .send(JSON.stringify({ version: 4, type: "start", bots: 7, difficulty: 1 }));
+  .send(
+    JSON.stringify({
+      version: 5,
+      type: "start",
+      mode: 3,
+      bots: 7,
+      difficulty: 1,
+    }),
+  );
 await wait(12000);
 const [a, b] = clients;
 const frames = [...a.frames.keys()].filter((t) => t > 0 && b.frames.has(t));
 assert(frames.length > 15);
 for (const t of frames) {
-  const ps = a.frames.get(t);
-  assert.deepEqual(ps, b.frames.get(t));
+  const { ps, mode } = a.frames.get(t);
+  assert.equal(mode, 3);
+  assert.deepEqual(a.frames.get(t), b.frames.get(t));
   assert.equal(ps.filter((p) => p.bot).length, 6);
 }
-assert(frames.some((t) => a.frames.get(t).some((p) => p.bot && p.h < 100)));
+assert(frames.some((t) => a.frames.get(t).ps.some((p) => p.bot && p.h < 100)));
 console.log(frames.length, "matching snapshots with six bots");
 clients.forEach((w) => w.close());
