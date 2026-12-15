@@ -1,3 +1,4 @@
+import { glow, lamp, fracture, fragments, resetChips } from "./impact.ts";
 import { points, ranked, standings, record } from "./league.ts";
 import {
   foreground,
@@ -289,6 +290,7 @@ function receive(m: any) {
     land = new Land();
     localPrev = undefined;
     fx = [];
+    resetChips();
     feed.length = 0;
     streakTime = 0;
     deathBy = "";
@@ -298,7 +300,15 @@ function receive(m: any) {
     paint();
   }
   for (const op of m.ops || [])
-    if (op[0] > land.rev && land.apply(op)) paint(op);
+    if (op[0] === land.rev + 1) {
+      if (
+        !el("low").checked &&
+        !el("still").checked &&
+        Math.hypot(op[1] - cx, op[2] - cy) < 1300
+      )
+        fracture(land, op[1], op[2], op[3]);
+      if (land.apply(op)) paint(op);
+    }
   if (land.rev !== m.rev) {
     send({ type: "sync" });
     return;
@@ -865,11 +875,16 @@ function pilot(p: Pilot, t: number) {
     ink = "#12142e";
   ctx.save();
   ctx.translate(p.x, p.y);
-  if (land.solid(p.x, p.y + 24)) {
+  let floor = 21;
+  while (floor < 145 && !land.solid(p.x, p.y + floor)) floor += 4;
+  if (floor < 145) {
+    ctx.save();
+    ctx.globalAlpha = 1 - (floor - 21) / 124;
     ctx.beginPath();
-    ctx.ellipse(0, 21, 21, 5, 0, 0, 2 * Math.PI);
-    ctx.fillStyle = "#10112c78";
+    ctx.ellipse(0, floor, 21, 5, 0, 0, 2 * Math.PI);
+    ctx.fillStyle = "#10112caa";
     ctx.fill();
+    ctx.restore();
   }
   if (
     Math.abs(p.x - cx) > innerWidth / scale / 2 + 85 ||
@@ -1081,6 +1096,7 @@ function frame(t: number) {
   const smoothing = el("still").checked
     ? 1
     : 1 - Math.exp(-Math.min(55, t - lastFrame) / 78);
+  const dt = Math.min(0.05, Math.max(0, (t - lastFrame) / 1000));
   lastFrame = t;
   const lookX = follow(pose.x + pose.v * 3, W, w / scale),
     lookY = follow(pose.y + pose.w * 1.4, H, h / scale);
@@ -1103,6 +1119,38 @@ function frame(t: number) {
   ctx.scale(scale, scale);
   ctx.translate(-cx, -cy);
   terrain(ctx, land, cx, cy, w / scale, h / scale, el("still").checked ? 0 : t);
+  if (!el("low").checked) {
+    const depth = Math.max(0, Math.min(1, (cy - 1450) / 400));
+    ctx.save();
+    if (depth) {
+      ctx.fillStyle = "rgba(8,7,39," + depth * 0.28 + ")";
+      ctx.fillRect(
+        cx - w / scale / 2,
+        cy - h / scale / 2,
+        w / scale,
+        h / scale,
+      );
+      lamp(ctx, land, pose);
+    }
+    ctx.globalCompositeOperation = "lighter";
+    for (const p of state.ps)
+      if (p.online && !p.dead && p.jet)
+        glow(ctx, p.x, p.y + 25, 86, "#3cc6ff65");
+    for (const s of state.shots)
+      if (s.g) glow(ctx, s.x, s.y, 95, tint[s.g] + "50");
+    if (!el("dim").checked)
+      for (const f of fx)
+        if (f.kind === "boom") {
+          const fade = 1 - (t - f.t) / 600;
+          if (fade > 0) {
+            ctx.globalAlpha = Math.min(1, fade * fade);
+            glow(ctx, f.x, f.y, f.z * 2.6, "#ff8333bd");
+          }
+        }
+    ctx.restore();
+    if (!el("still").checked) fragments(ctx, land, dt);
+    else resetChips();
+  } else resetChips();
   landmarks(t);
   for (const b of state.fields) {
     const black = b.g === 5,

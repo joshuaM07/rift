@@ -6,7 +6,9 @@
 
 ![Pilot lobby, flight, tactical map and touch play](docs/crown.webp)
 
-[Explore the regions](docs/frontier.webp)
+[Explore the regions](docs/depth.webp)
+
+The renderer projects procedural scenery in perspective behind the destructible playfield. Cave lamps sample the current collision grid. Low graphics skips the extra meshes, debris and lighting. Run tests/flight.py against the local server to sample frame times in a seven-bot match.
 
 **Frontier** spans 11,520 × 4,608 units. Fly through the split hull of Sky Wreck, fight under Highwire, duck into the Sun Temple or cut through the broken ring of the Orrery. Follow the underground galleries between the Root Crypt and the Glass Sea. Blue lines on the tactical map mark updrafts. Dive to descend against the current. Ice carries momentum.
 

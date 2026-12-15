@@ -1,3 +1,4 @@
+import { vista } from "./vista.ts";
 import { Land, W, H } from "./game.ts";
 import { vents, geodes } from "./world.ts";
 type C = CanvasRenderingContext2D;
@@ -90,7 +91,7 @@ function tile(l: Land, tx: number, ty: number) {
         pal = palettes[b];
       const edge = !l.solid(x, y - 4);
       if (edge) edges.push([x, y, b]);
-      c.fillStyle = edge
+      const color = edge
         ? base.solid(x, y - 4)
           ? "#ffbf4c"
           : pal[0]
@@ -103,7 +104,20 @@ function tile(l: Land, tx: number, ty: number) {
               : !l.solid(x, y + 12)
                 ? pal[5]
                 : pal[4];
-      c.fillRect(x, y, 4, 4);
+      // Merge solid interiors into strips. Keep the edge bands individually shaded.
+      let end = y + 4;
+      if (color === pal[4]) {
+        while (
+          end < top + size &&
+          l.solid(x, end) &&
+          l.solid(x, end + 12) &&
+          biome(x, end) === b
+        )
+          end += 4;
+      }
+      c.fillStyle = color;
+      c.fillRect(x, y, 4, end - y);
+      y = end - 4;
     }
   c.globalCompositeOperation = "source-atop";
   if (rock.naturalWidth) {
@@ -596,50 +610,7 @@ export function backdrop(
     c.globalAlpha = 1;
   }
   if (low) return;
-  // Independent middle-distance silhouettes drift more quickly than the horizon.
-  for (let i = -1; i < Math.ceil(w / 125) + 2; i++) {
-    const n = i + Math.floor((x * 0.39) / 125),
-      sx = i * 125 - ((x * 0.39) % 125),
-      sz = noise(n) * h * 0.27 + 45;
-    if (depth > 0.45) {
-      poly(c, "#0a0b2b65", sx - 100, 0, sx + 15, sz, sx + 54, 0);
-      poly(c, "#25144390", sx - 90, h, sx, h - sz, sx + 24, h);
-    } else if (x > 9250) {
-      for (let j = 0; j < 4; j++)
-        poly(
-          c,
-          "#18234e65",
-          sx - 60 + j * 9,
-          h - j * sz * 0.15,
-          sx,
-          h - sz * 0.56 - j * sz * 0.15,
-          sx + 60 - j * 9,
-          h - j * sz * 0.15,
-        );
-    } else if (x > 3620) {
-      poly(
-        c,
-        "#74344f59",
-        sx - 75,
-        h,
-        sx - 50,
-        h - sz,
-        sx + 16,
-        h - sz - 5,
-        sx + 23,
-        h - sz * 0.34,
-        sx + 55,
-        h,
-      );
-    } else {
-      for (let j = 0; j < 5; j++) {
-        c.beginPath();
-        c.fillStyle = "#0f49674d";
-        c.ellipse(sx, h, 20, sz * 0.72, j * 0.5 - 1, 0, 7);
-        c.fill();
-      }
-    }
-  }
+  vista(c, x, y, w, h, t);
   for (let i = 0; i < 5; i++) {
     const px = ((i * 739 + t * 0.018 - x * 0.24 + 5000) % (w + 600)) - 300;
     const py = h * (0.26 + noise(i + 6) * 0.74);
