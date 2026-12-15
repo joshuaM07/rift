@@ -224,11 +224,14 @@ function receive(m: any) {
 }
 const pads = Array.from(document.querySelectorAll("#pads i"));
 const fingers = new Map<number, number>();
-let tap = false,
+const thrustKeys = ["KeyW", "Space"];
+let jumpQueued = false,
+  tap = false,
   touch = false,
   dir = 0,
   boost = false;
 function reset() {
+  jumpQueued = false;
   tap = false;
   fingers.clear();
   dir = 0;
@@ -239,6 +242,11 @@ function reset() {
 onblur = reset;
 onkeydown = (e) => {
   if (!menu.hidden || prefs.open) return;
+  if (thrustKeys.includes(e.code)) {
+    e.preventDefault();
+    // Preserve quick taps between simulation ticks.
+    if (!e.repeat) jumpQueued = true;
+  }
   keys.add(e.code);
   if (e.code === "KeyQ" && !e.repeat) input.q = true;
   if (e.code === "KeyE" && !e.repeat) input.e = true;
@@ -305,7 +313,10 @@ setInterval(() => {
     ? dir
     : Number(keys.has("KeyD") || keys.has("ArrowRight")) -
       Number(keys.has("KeyA") || keys.has("ArrowLeft"));
-  input.j = boost || [...fingers.values()].includes(2) || keys.has("Space");
+  input.j =
+    jumpQueued || boost || [...fingers.values()].includes(2) ||
+    thrustKeys.some((key) => keys.has(key));
+  jumpQueued = false;
   if (me.jet) sound("jet");
   if (!touch)
     input.a = Math.atan2(
@@ -775,7 +786,7 @@ function frame(t: number) {
   if (state.t < 125 && !touch && w > 730) {
     box(w / 2 - 264, h - 44, 528, 32, "#131331db", 16);
     label(
-      "A / D   MOVE      SPACE   JET      CLICK   FIRE      E   SWAP      Q   POWER",
+      "A / D   MOVE      W   JUMP / JET      CLICK   FIRE      E   SWAP      Q   POWER",
       w / 2,
       h - 23,
       13,

@@ -10,7 +10,7 @@ Pick a pilot and power, create a room, copy the invite, then start. Classic and 
 
 | Action | Desktop | Landscape touch |
 | --- | --- | --- |
-| Move / thrust | A/D or arrows, hold Space | Left stick, push up or hold Jet |
+| Move / thrust | A/D or arrows, tap W to jump or hold to fly (Space also works) | Left stick, push up or hold Jet |
 | Fire | Aim and hold mouse | Drag right stick |
 | Swap primary / pickup | E or wheel | Swap |
 | Power | Q | Power |
