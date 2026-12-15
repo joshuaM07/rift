@@ -2,6 +2,15 @@
 
 Live at https://rift-riot.joshapps.workers.dev/ on 15 December 2026. The deployed Worker embeds the Vite files because the connector supports module upload. Wrangler config uses separate Static Assets for subsequent CLI deploys. No plan changes.
 
+## Frontier · protocol 2
+
+- The playfield grew from 1,600 × 880 to 6,400 × 2,560. New art, parallax, 512-unit terrain chunks, radar, vaults, rift gates, geodes, ice and navigation through edited terrain. All generated landscape and material atlases are in public/.
+- Nine simulation tests passed. Two local clients saw identical pilot state over 119 snapshots with six bots. Eight-socket reconnect test reached revision 24. Landscape multitouch and cached offline practice passed in Chromium. Region screenshots used temporary positioning in a separate test build.
+- Production smoke check showed matching revision 1 for two browser sessions and two WebSocket sessions. All four added art assets matched local files after rollout. Public service worker installation remains unverified due to the test proxy SSL error.
+- Existing clients need a fresh tab after the service worker updates. The previous protocol is incompatible with the new map.
+
+## Earlier alpha
+
 - One arena, eight palettes, six weapons, three powers, two modes, private rooms and local solo practice. Solo defaults to three Normal bots with configurable difficulty and count. Private hosts can fill open seats with server-controlled bots. Canvas 2D keeps the download small. Suspended islands and two permanent lower spawn pads are intentional.
 - Build, TypeScript and seven simulation tests passed. Two Chromium contexts joined the deployed room and observed revision 1 after a rocket. Two additional WebSocket sessions independently reproduced it.
 - Two local WebSocket clients completed all 4,200 ticks at terrain revision 4. One-click rematch reset both to revision 0.

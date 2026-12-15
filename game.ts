@@ -1,16 +1,16 @@
+import { W, H, spawnPads, build, loot, gates, vaults } from "./world.ts";
+export { W, H } from "./world.ts";
 import { Brain, botName } from "./bots.ts";
-export const W = 1600,
-  H = 880,
-  colors = [
-    "#26edff",
-    "#ff537e",
-    "#ffbd34",
-    "#a689ff",
-    "#86fa43",
-    "#ff8047",
-    "#ff87ed",
-    "#fff",
-  ];
+export const colors = [
+  "#26edff",
+  "#ff537e",
+  "#ffbd34",
+  "#a689ff",
+  "#86fa43",
+  "#ff8047",
+  "#ff87ed",
+  "#fff",
+];
 export const guns = [
   "Rattler",
   "Boomstick",
@@ -63,6 +63,8 @@ export function player(id: number, name: string, c: number, power: number) {
     ack: 0,
     online: true,
     bot: false,
+    gems: 0,
+    gateCd: 0,
     cd: 0,
     buff: 0,
   };
@@ -81,25 +83,7 @@ export class Land {
   cells = new Uint8Array((W * H) / 16);
   rev = 0;
   constructor() {
-    for (let y = 0; y < H; y += 4)
-      for (let x = 0; x < W; x += 4) {
-        const d = Math.abs(x - 800),
-          rock = (cx: number, top: number, r: number, b: number) =>
-            y >= top &&
-            y < top + b &&
-            Math.abs(d - cx) <
-              r * (1 - 0.69 * ((y - top) / b) ** 2) + 5 * Math.sin(y * 0.16);
-        if (
-          (rock(0, 548, 544, 286) &&
-            !(d < 300 && y > 636 && y < 726 && d > 48)) ||
-          rock(674, 420, 116, 112) ||
-          rock(372, 308, 144, 94) ||
-          rock(0, 220, 110, 64) ||
-          rock(650, 700, 112, 52) ||
-          rock(0, 460, 94, 93)
-        )
-          this.cells[(y / 4) * 400 + x / 4] = 1;
-      }
+    build(this.cells);
   }
   solid(x: number, y: number) {
     return (
@@ -107,31 +91,35 @@ export class Land {
       x < W &&
       y >= 0 &&
       y < H &&
-      this.cells[(y >> 2) * 400 + (x >> 2)] !== 0
+      this.cells[(y >> 2) * (W / 4) + (x >> 2)] !== 0
     );
   }
   clear(x: number, y: number) {
     if (x < 17 || x >= W - 17 || y < 21) return false;
     for (let i = (x - 16) >> 2; i <= (x + 16) >> 2; i++)
       for (let j = (y - 20) >> 2; j <= (y + 20) >> 2; j++)
-        if (this.cells[j * 400 + i]) return false;
+        if (this.cells[j * (W / 4) + i]) return false;
     return true;
   }
   apply([n, x, y, r]: Edit) {
     if (n <= this.rev) return true;
     if (n !== this.rev + 1) return false;
     this.rev = n;
-    for (let j = Math.max(0, (y - r) >> 2); j < Math.min(220, (y + r) / 4); j++)
+    for (
+      let j = Math.max(0, (y - r) >> 2);
+      j < Math.min(H / 4, (y + r) / 4);
+      j++
+    )
       for (
         let i = Math.max(0, (x - r) >> 2);
-        i < Math.min(400, (x + r) / 4);
+        i < Math.min(W / 4, (x + r) / 4);
         i++
       ) {
         if (
           (4 * i - x) ** 2 + (4 * j - y) ** 2 <= r * r &&
-          !(j >= 175 && j < 179 && Math.abs(Math.abs(i - 200) - 162) < 15)
+          !(j >= 175 && j < 179 && Math.abs(i - 38) < 15)
         )
-          this.cells[j * 400 + i] = 0;
+          this.cells[j * (W / 4) + i] = 0;
       }
     return true;
   }
@@ -140,16 +128,18 @@ export function move(p: Pilot, i: Input, l: Land) {
   p.a = i.a;
   const fast = p.power === 2 && p.buff > 0;
   const floor = !l.clear(p.x, p.y + 2);
+  const ice = floor && p.x > 4290 && p.y < 1000;
   p.jet = i.j && (fast || p.fuel >= 2);
   p.fuel = fast
     ? 100
     : p.jet
-      ? p.fuel - 2
+      ? p.fuel - 1.5
       : i.j
         ? p.fuel
-        : Math.min(100, p.fuel + (floor ? 3 : 1));
+        : Math.min(100, p.fuel + (floor ? 4 : 1.3));
   p.v = clamp(
-    p.v * (floor ? 0.56 : 0.82) + i.d * (floor ? 5 : 2.4) * (fast ? 1.65 : 1),
+    p.v * (ice ? 0.86 : floor ? 0.56 : 0.82) +
+      i.d * (ice ? 2.3 : floor ? 6.3 : 3.1) * (fast ? 1.65 : 1),
     26,
   );
   p.w = clamp(p.jet ? (floor ? -14 : p.w - (fast ? 4 : 2)) : p.w + 1.55, 19);
@@ -164,13 +154,63 @@ export function move(p: Pilot, i: Input, l: Land) {
 type Field = Point & { g: number; id: number; left: number };
 export class Game {
   fields: Field[] = [];
-  drops = [
-    { x: 430, y: 264, g: 2, wait: 0 },
-    { x: 1170, y: 264, g: 3, wait: 0 },
-    { x: 800, y: 415, g: 1, wait: 0 },
-    { x: 800, y: 169, g: 4, wait: 160 },
-    { x: 980, y: 490, g: 5, wait: 400 },
-  ];
+  drops = loot();
+  vaults = vaults();
+  interact(id: number, key: number) {
+    const p = this.ps.find((o) => o.id === id);
+    if (
+      !p ||
+      p.dead ||
+      !p.online ||
+      this.phase !== 1 ||
+      !Number.isInteger(key) ||
+      key < 0 ||
+      key > 4
+    )
+      return;
+    const v = this.vaults.find((b) => dist(b, p) < 90 && b.ready <= this.t);
+    if (!v) {
+      const n = gates.findIndex((b) => dist(b, p) < 76);
+      if (key === 0 && n >= 0 && p.gems && p.gateCd <= this.t) {
+        const end = gates[n ^ 1];
+        if (!this.l.clear(end.x, end.y)) return;
+        p.gateCd = this.t + 35;
+        p.gems--;
+        p.v = p.w = 0;
+        this.events.push(["warp", p.x, p.y]);
+        Object.assign(p, end);
+        this.events.push(["warp", p.x, p.y]);
+      }
+      return;
+    }
+    if (!v.owner && key === 0) {
+      v.owner = id;
+      v.step = 0;
+      v.until = this.t + 155;
+      v.code = Array.from(
+        { length: 5 },
+        () => 1 + Math.floor(Math.random() * 3),
+      ).join("");
+      p.safe = 0;
+      p.buff = 0;
+      p.v = p.w = 0;
+      return;
+    }
+    if (v.owner !== id || !key) return;
+    if (key === 4 || key !== Number(v.code[v.step])) {
+      v.owner = 0;
+      v.ready = this.t + 30;
+      if (key !== 4) this.events.push(["fail", v.x, v.y, 0, id]);
+    } else if (++v.step === v.code.length) {
+      v.owner = 0;
+      v.ready = this.t + (this.mode ? 480 : 900);
+      p.g = p.slot = 4 + Math.floor(Math.random() * 2);
+      p.ammo = 1;
+      p.gems = Math.min(3, p.gems + 1);
+      p.h = 100;
+      this.events.push(["get", p.x, p.y, p.g, p.id]);
+    }
+  }
   charge(p: Pilot) {
     if (p.cd) return;
     if (!p.power) {
@@ -201,20 +241,14 @@ export class Game {
   host = 0;
   inputs = new Map<number, Input>();
   spawn(p: Pilot) {
-    let points = [146, 1454, 432, 1168, 800, 540, 1060, 300, 1300].map(
-      (x, k) => ({ x, y: [399, 399, 287, 287, 199, 527, 527, 527, 527][k] }),
-    );
+    const points = spawnPads.map(([x, y]) => ({ x, y: y - 21 }));
     let safe = points.filter(
       (b) => this.l.clear(b.x, b.y) && this.l.solid(b.x, b.y + 22),
     );
-    if (!safe.length)
-      safe = [
-        { x: 148, y: 679 },
-        { x: 1452, y: 679 },
-      ];
+    if (!safe.length) safe = [{ x: 148, y: 679 }];
     let score = (b: Point) =>
       Math.min(
-        1800,
+        2640,
         ...this.ps
           .filter((o) => o !== p && !o.dead && o.online && o.x)
           .map((o) => dist(b, o)),
@@ -256,11 +290,18 @@ export class Game {
     this.phase = 1;
     this.t = 0;
     this.fields = [];
-    this.drops.forEach(
-      (d, k) => (d.wait = [0, 0, 0, 160, 400][k] / (1 + this.mode)),
-    );
+    this.drops = loot();
+    this.vaults = vaults();
     for (const p of this.ps)
-      Object.assign(p, { x: 0, k: 0, assists: 0, delay: 0, cd: 0 });
+      Object.assign(p, {
+        x: 0,
+        gems: 0,
+        gateCd: 0,
+        k: 0,
+        assists: 0,
+        delay: 0,
+        cd: 0,
+      });
     for (const p of this.ps) this.spawn(p);
   }
   hurt(p: Pilot, id: number, h: number, v: number, w: number) {
@@ -309,9 +350,15 @@ export class Game {
   step() {
     if (this.phase !== 1) return;
     this.t++;
+    for (const b of this.vaults)
+      if (b.owner) {
+        const p = this.ps.find((o) => o.id === b.owner);
+        if (!p || p.dead || !p.online || this.t >= b.until || dist(b, p) >= 90)
+          b.owner = 0;
+      }
     for (const d of this.drops)
       if (d.wait) {
-        if (--d.wait === 59 && d.g >= 4)
+        if (--d.wait === 59 && d.g >= 4 && d.g < 6)
           this.events.push(["drop", d.x, d.y, d.g]);
       }
     this.fields = this.fields.filter((b) => {
@@ -345,12 +392,27 @@ export class Game {
       if (p.cd) p.cd--;
       if (p.buff) p.buff--;
       p.a = i.a;
+      if (this.vaults.some((b) => b.owner === p.id)) {
+        p.v = p.w = 0;
+        p.jet = false;
+        continue;
+      }
       if (i.q) {
         this.charge(p);
         i.q = false;
       }
       for (const d of this.drops)
         if (!d.wait && dist(p, d) < 39) {
+          if (d.g === 6) {
+            if (p.gems < 3) {
+              p.gems++;
+              p.fuel = 100;
+              d.wait = 360;
+              this.events.push(["gem", p.x, p.y, 0, p.id]);
+            }
+            continue;
+          }
+          if (p.g >= 4 && p.ammo) continue;
           p.g = p.slot = d.g;
           p.ammo = ammo[d.g];
           d.wait = d.g >= 4 ? (this.mode ? 180 : 500) : 155;
@@ -466,6 +528,7 @@ export class Game {
     return {
       fields: this.fields,
       drops: this.drops,
+      vaults: this.vaults,
       ps: this.ps,
       shots: this.shots,
       t: this.t,

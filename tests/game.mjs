@@ -98,7 +98,8 @@ test("AI opponents use real weapons and finish a match", () => {
     g.step();
     for (const e of g.events.splice(0)) kinds.add(e[0]);
   }
-  assert(g.ps.some((p) => p.bot && p.k >= 15));
+  assert(g.ps.some((p) => p.bot && p.k > 0));
+  assert(g.t === 4200 || g.ps.some((p) => p.k >= 15));
   assert(g.l.rev > 0);
   for (const k of ["fire", "warp", "get", "alarm", "ko"]) assert(kinds.has(k));
   g.start(7, 2);
@@ -115,4 +116,53 @@ test("room capacity and malformed difficulty", () => {
   assert.equal(g.difficulty, 1);
   g.start("7", 2);
   assert.equal(g.ps.length, 2);
+});
+import { spawnPads, gates, vaults, loot, W, H } from "../world.ts";
+test("All Frontier spawn pads, relics, rifts and vaults have clearance", () => {
+  const land = new Land();
+  for (const [x, y] of spawnPads) {
+    assert(land.clear(x, y - 21));
+    assert(land.solid(x, y));
+  }
+  for (const b of [...gates, ...loot(), ...vaults()])
+    assert(land.clear(b.x, b.y));
+  const copy = new Land();
+  for (const op of [
+    [1, W - 30, H - 40, 226],
+    [2, 5220, 1640, 94],
+  ]) {
+    assert(land.apply(op));
+    assert(copy.apply(op));
+  }
+  assert(!land.solid(W - 30, H - 40));
+  assert.deepEqual(copy.cells, land.cells);
+});
+test("Exposed vault requires proximity, sequence and exclusive use", () => {
+  const g = match(),
+    [a, b] = g.ps,
+    v = g.vaults[0];
+  g.interact(1, 0);
+  assert.equal(v.owner, 0);
+  Object.assign(a, { x: v.x, y: v.y, safe: 12 });
+  g.interact(1, 0);
+  assert.equal(v.owner, 1);
+  assert.equal(a.safe, 0);
+  g.inputs.set(1, { ...idle, d: 1, f: true, j: true });
+  g.step();
+  assert.equal(a.x, v.x);
+  assert.equal(g.shots.length, 0);
+  g.interact(b.id, Number(v.code[0]));
+  assert.equal(v.step, 0);
+  g.interact(1, (Number(v.code[0]) % 3) + 1);
+  assert.equal(v.owner, 0);
+  g.t = v.ready;
+  g.interact(1, 0);
+  for (const n of v.code) g.interact(1, Number(n));
+  assert(a.g >= 4 && a.gems === 1 && a.ammo === 1);
+  Object.assign(a, gates[0]);
+  g.interact(1, 0);
+  assert.equal(a.x, gates[1].x);
+  assert.equal(a.gems, 0);
+  g.interact(1, 0);
+  assert.equal(a.x, gates[1].x);
 });

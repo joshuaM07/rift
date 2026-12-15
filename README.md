@@ -4,7 +4,11 @@
 
 **Playing alone?** Tap Play vs bots. Choose 0–7 opponents on Easy, Normal or Brutal. Zero keeps free practice. Private hosts can add bots up to eight total pilots. Bots use the same controls, damage, terrain, ammo and fuel rules as players.
 
-![A rocket takes out a landing platform in Paradise Lost](docs/crater.webp)
+![Frontier surface, underground and vault gameplay](docs/frontier.webp)
+
+**Frontier** spans 6,400 × 2,560 units. Track brief red contacts on the radar. Hunt across Wild Coast, Sunspire and Frostline, descend through the shafts into the Hollow and Ember Fault, or carve through rock to find sealed caches. Ice carries momentum. Turquoise gems refill fuel and pay for rift crossings.
+
+Stand near a gold vault and press F or tap Crack vault. Match the five symbols with keys 1–3 or tap each rune. You have 7.75 seconds. While decoding you cannot move or shoot. Escape or × cancels. Success grants full health, one gem and a legendary weapon.
 
 Pick a pilot and power, create a room, copy the invite, then start. Classic and Total Mayhem last 210 seconds or 15 KOs. Practice runs locally with faster drops. No login.
 
@@ -25,6 +29,6 @@ Run `npx wrangler login`, verify the account with `npx wrangler whoami`, then `n
 
 ## Architecture
 
-TypeScript + Vite. Canvas 2D renders layered procedural pilots, terrain and effects over an original generated WebP landscape. Web Audio synthesizes the soundtrack and cues. No runtime asset services. The Worker owns one authoritative Durable Object per room, 20 Hz simulation, 10 Hz snapshots and ordered crater edits. A 400 × 220 occupancy grid uses 88 KB per simulation. In-memory reconnect tokens reserve a seat for 30 seconds. A Worker restart can expire the match.
+TypeScript + Vite. Canvas 2D renders layered procedural pilots, terrain and effects over layered landscapes, transparent island sprites and destructible terrain with illustrated materials. Web Audio synthesizes the soundtrack and cues. No runtime asset services. The Worker owns one authoritative Durable Object per room, 20 Hz simulation, 10 Hz snapshots and ordered crater edits. A 1,600 × 640 occupancy grid uses 1,024 KB per simulation. In-memory reconnect tokens reserve a seat for 30 seconds. A Worker restart can expire the match.
 
 [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) lists 100k requests and 13k GB-s daily on Free. Eight clients at 20 inputs/s for 210 s send 33,600 messages, about 1,680 billable request equivalents plus connections. At 128 MB that match uses about 26.25 GB-s before lobby time. Idle connected rooms also count toward duration. The account shares limits across projects. Keep this a friends-only playtest.

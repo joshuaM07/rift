@@ -10,7 +10,7 @@ export default {
         return new Response(
           req.method === "HEAD"
             ? null
-            : Uint8Array.from(atob(asset[0]), (c) => c.charCodeAt(0)),
+            : (Uint8Array as any).fromBase64?.(asset[0]) ?? Uint8Array.from(atob(asset[0]), (c) => c.charCodeAt(0)),
           {
             headers: { "Content-Type": asset[1], "Cache-Control": "no-cache" },
           },
@@ -69,7 +69,7 @@ export class Room {
       } catch {
         return ws.close(4001, "Bad JSON");
       }
-      if (!m || m.version !== 1) return ws.close(4001, "Update required");
+      if (!m || m.version !== 2) return ws.close(4001, "Update required");
       if (!id) {
         if (
           m.type !== "join" ||
@@ -109,6 +109,8 @@ export class Room {
         g.start(m.bots, m.difficulty);
         for (const w of this.peers.values()) this.sync(w);
         this.run();
+      } else if (m.type === "interact") {
+        g.interact(id, m.key);
       } else if (m.type === "sync" && Date.now() - seen > 200) {
         this.sync(ws);
         seen = Date.now();

@@ -8,6 +8,8 @@ const clamp = (n: number) => Math.max(-1, Math.min(n, 1));
 
 // Think less frequently than physics. Each bot can only supply pilot controls.
 export class Brain {
+  route = { x: 0, y: 0 };
+  replan = 0;
   target = 0;
   next = 0;
   intent: Input = { d: 0, a: 0, j: false, f: false, q: false, e: false, n: 0 };
@@ -36,6 +38,7 @@ export class Brain {
       .filter(
         (b) =>
           !b.wait &&
+          b.g !== 6 &&
           p.g < 4 &&
           range(b, p) < (b.g >= 4 ? 690 : 230) &&
           (!p.ammo || b.g >= 4 || (p.g === 0 && r > 200)),
@@ -65,21 +68,28 @@ export class Brain {
       dx = (r - desired) * Math.sign(dx || 1) + zig * 70;
       dy -= 45 + Math.cos(phase / 15) * 50;
     }
-    if (blocked && !pickup && dy < 80) dy = Math.min(dy, -120);
+    if (blocked && range(p, goal) > 140) {
+      if (t >= this.replan || range(this.route, p) < 36) {
+        this.route = waypoint(g, p, goal);
+        this.replan = t + 9;
+      }
+      dx = this.route.x - p.x;
+      dy = this.route.y - p.y;
+    }
     if (!g.l.clear(p.x + Math.sign(dx) * 26, p.y)) dy = -140;
     if (!g.l.clear(p.x, p.y - 26) && dy < 0) dx = zig * 145;
     if (hazard) {
       dx = (p.x < hazard.x ? -1 : 1) * 400;
-      if (p.x < 100 || p.x > 1500) dx = 800 - p.x;
+      if (p.x < 100 || p.x > 6300) dx = 3200 - p.x;
       dy = -160;
     }
-    if (p.y > 690 && !grounded) {
+    if (p.y > 2370 && !grounded) {
       dy = -300;
-      dx = p.x < 800 ? 150 - p.x : 1450 - p.x;
+      dx = zig * 190;
     }
     const jump =
       p.fuel >= 2 &&
-      ((dy < -28 && p.w > -13) || p.w > 10 || (!grounded && p.y > 650));
+      ((dy < -28 && p.w > -13) || p.w > 10 || (!grounded && p.y > 2360));
     const thrust = jump && (!grounded || p.fuel > 20 || !!hazard);
     const lead =
       (p.g === 3 ? 0 : Math.min(9, r / (p.g === 1 || p.g >= 4 ? 32 : 76))) *
@@ -111,8 +121,9 @@ export class Brain {
         (p.x - s.x) * s.v + (p.y - s.y) * s.w > 0,
     );
     const blink =
+      !p.cd &&
       p.power === 0 &&
-      (!!hazard || (blocked && Math.abs(dx) > 110) || p.y > 740);
+      (!!hazard || (blocked && Math.abs(dx) > 110) || p.y > 2380);
     const power =
       !p.cd &&
       (blink ||
@@ -139,4 +150,52 @@ export class Brain {
     };
     return { ...this.intent };
   }
+}
+// Search a coarse navigation grid only when a target is behind cover.
+// Replan against the current occupancy so fresh tunnels become routes.
+function waypoint(g: Game, p: Pilot, goal: { x: number; y: number }) {
+  const stride = 100,
+    total = 4000;
+  const cell = (x: number, y: number) =>
+    Math.floor(x / 64) + Math.floor(y / 64) * stride;
+  const point = (i: number) => ({
+    x: (i % stride) * 64 + 32,
+    y: Math.floor(i / stride) * 64 + 32,
+  });
+  const from = cell(p.x, p.y);
+  if (from < 0 || from >= total) return goal;
+  const prev = new Int16Array(total).fill(-1),
+    queue = new Int16Array(total);
+  let head = 0,
+    tail = 1,
+    best = from,
+    score = Infinity;
+  queue[0] = from;
+  prev[from] = from;
+  while (head < tail) {
+    const k = queue[head++],
+      a = point(k);
+    const d = range(a, goal);
+    if (d < score) {
+      best = k;
+      score = d;
+    }
+    if (score < 58) break;
+    for (const off of [1, -1, stride, -stride]) {
+      const i = k + off;
+      if (i < 0 || i >= total || prev[i] !== -1) continue;
+      const b = point(i);
+      if (
+        Math.abs(a.x - b.x) > 64 ||
+        !g.l.clear(b.x, b.y) ||
+        !g.l.clear((a.x + b.x) / 2, (a.y + b.y) / 2)
+      )
+        continue;
+      prev[i] = k;
+      queue[tail++] = i;
+    }
+  }
+  if (best === from) return goal;
+  while (prev[best] !== from && range(point(best), p) > 130) best = prev[best];
+  return point(best);
 }

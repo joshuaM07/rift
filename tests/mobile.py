@@ -1,9 +1,10 @@
 import os
 from playwright.sync_api import sync_playwright
+errors=[]
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=os.getenv('CHROME','/usr/bin/chromium'),args=['--no-sandbox'])
  p=b.new_page(viewport={'width':844,'height':390},is_mobile=True,has_touch=True)
- p.on('pageerror',lambda e:print(e))
+ p.on('pageerror',lambda e:errors.append(str(e)))
  p.goto(os.getenv('URL','http://127.0.0.1:8787/'))
  p.evaluate('navigator.serviceWorker.ready.then(()=>true)')
  p.context.set_offline(True)
@@ -20,3 +21,4 @@ with sync_playwright() as pw:
  p.screenshot(path='/tmp/mobile.png')
  fingers('touchEnd')
  print(p.evaluate('''async()=>{let a=[],start=performance.now();for(let i=0;i<45;i++){await new Promise(requestAnimationFrame);let t=performance.now();a.push(t-start);start=t}return a.sort((a,b)=>a-b)[22]}'''))
+ assert not errors, errors

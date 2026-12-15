@@ -11,7 +11,7 @@ const clients = [0, 1].map((c) => {
   w.frames = new Map();
   w.on("open", () =>
     w.send(
-      JSON.stringify({ type: "join", version: 1, name: "Pilot", power: 0, c }),
+      JSON.stringify({ type: "join", version: 2, name: "Pilot", power: 0, c }),
     ),
   );
   w.on("message", (data) => {
@@ -27,8 +27,8 @@ const clients = [0, 1].map((c) => {
 await wait(900);
 clients
   .find((w) => w.host === w.pilot)
-  .send(JSON.stringify({ version: 1, type: "start", bots: 7, difficulty: 1 }));
-await wait(3800);
+  .send(JSON.stringify({ version: 2, type: "start", bots: 7, difficulty: 1 }));
+await wait(12000);
 const [a, b] = clients;
 const frames = [...a.frames.keys()].filter((t) => t > 0 && b.frames.has(t));
 assert(frames.length > 15);

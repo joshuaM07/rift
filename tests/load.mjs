@@ -10,7 +10,7 @@ let bytes = 0,
   frames = 0;
 function connect(token) {
   const w = new WS(url, { origin });
-  w.post = (m) => w.send(JSON.stringify({ ...m, version: 1 }));
+  w.post = (m) => w.send(JSON.stringify({ ...m, version: 2 }));
   w.on("open", () =>
     w.post({ type: "join", name: "Bot", power: 0, c: 1, token }),
   );
