@@ -29,6 +29,25 @@ for(let i=0;i<3;i++){
 }
 return canvas.toDataURL()
 }
+;(window as any).portraits=()=>{
+ const t=performance.now()
+ ctx.resetTransform()
+ ctx.fillStyle="#141932";ctx.fillRect(0,0,1040,570)
+ for(let i=0;i<3;i++){
+  const x=170+i*345
+  label(powers[i].toUpperCase(),x,42,21)
+  for(let row=0;row<2;row++){
+   const key=100+i+row*3
+   if(row&&i===0)victories.set(key,t)
+   if(row&&i===1)injuries.set(key,t)
+   if(row&&i===2)recoil.set(key,t-45)
+   const actor={...me!,x:cx,y:cy,id:key,c:[0,3,2][i],name:row?["KO","Hit","Firing"][i]:"Ready",g:row?i+3:i,power:i,h:row&&i===1?18:100,a:0,w:0,v:0,safe:0,buff:0}
+   ctx.save();ctx.translate(x-27,207+row*238);ctx.scale(2.65,2.65);ctx.translate(-cx,-cy)
+   pilot(actor,t);ctx.restore()
+  }
+ }
+ return canvas.toDataURL()
+}
 ;(window as any).boom=(g:number)=>{
  local!.blast({x:835,y:676,g,id:1})
 }
@@ -54,6 +73,7 @@ with sync_playwright() as pw:
  def snap(func):
   return Image.open(io.BytesIO(base64.b64decode(p.evaluate(func).split(',')[1]))).convert('RGB')
  out=Image.new('RGB',(1040,1140))
+ snap('portraits()').save('/tmp/pilots.webp',quality=93)
  out.paste(snap('sheet()'))
  for i,g in enumerate([1,4,5]):
   p.evaluate("setup()")

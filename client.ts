@@ -1,3 +1,4 @@
+import { weather, shock, clearWeather } from "./weather.ts";
 import { spray, detonate } from "./spectacle.ts";
 import { orbit, discharges } from "./orbit.ts";
 import { sectorName, doors, crystals, lifts } from "./station.ts";
@@ -40,7 +41,7 @@ import {
 const el = (id: string) => document.getElementById(id) as HTMLInputElement;
 const menu = document.querySelector("main")!,
   canvas = document.querySelector("canvas")!,
-  ctx = canvas.getContext("2d")!;
+  ctx = canvas.getContext("2d", { alpha: false })!;
 const nick = el("nick"),
   code = el("code");
 nick.value = localStorage.nick || "Pilot " + Math.floor(Math.random() * 900);
@@ -263,6 +264,7 @@ let localPrev: Pilot | undefined,
 const feed: { text: string; end: number }[] = [];
 let wound = 0,
   woundAngle = 0;
+const victories = new Map<number, number>();
 const injuries = new Map<number, number>();
 function remember() {
   if (me) {
@@ -322,6 +324,12 @@ function receive(m: any) {
     land = new Land(m.arena);
     localPrev = undefined;
     fx = [];
+    clearWeather();
+    injuries.clear();
+    recoil.clear();
+    lastVy.clear();
+    landings.clear();
+    victories.clear();
     resetChips();
     feed.length = 0;
     streakTime = 0;
@@ -904,6 +912,7 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
     }
   }
   if (kind === "ko") {
+    if (typeof angle === "number") victories.set(angle, now);
     if (sourceX === id) deathBy = z;
     feed.unshift({ text: z + "  ✦  " + name, end: now + 3150 });
     feed.length = Math.min(3, feed.length);
@@ -952,6 +961,7 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
   if (kind === "pulse" && nearby) sound("boom", 80, (x - cx) / 740);
   if (kind === "fire") recoil.set(name, performance.now());
   if (kind === "boom" && nearby) {
+    if (!el("low").checked && !el("still").checked) shock(x, y, z);
     kick = z > 100 ? 14 : 7;
     flash = z > 100 ? 0.38 : 0.14;
   }
@@ -1197,6 +1207,13 @@ const landings = new Map<number, number>();
 const lastVy = new Map<number, number>();
 
 function pilot(p: Pilot, t: number) {
+  if (
+    Math.abs(p.x - cx) > innerWidth / scale / 2 + 85 ||
+    Math.abs(p.y - cy) > innerHeight / scale / 2 + 100
+  ) {
+    return;
+  }
+
   const c = colors[p.c],
     d = Math.cos(p.a) < 0 ? -1 : 1,
     ink = "#12142e";
@@ -1212,13 +1229,6 @@ function pilot(p: Pilot, t: number) {
     ctx.fillStyle = "#10112caa";
     ctx.fill();
     ctx.restore();
-  }
-  if (
-    Math.abs(p.x - cx) > innerWidth / scale / 2 + 85 ||
-    Math.abs(p.y - cy) > innerHeight / scale / 2 + 100
-  ) {
-    ctx.restore();
-    return;
   }
   if (state.crown === p.id) {
     ctx.save();
@@ -1357,33 +1367,90 @@ function pilot(p: Pilot, t: number) {
   }
   box(-14, 1, 28, 8, "#ff6a24", 4);
   ctx.save();
-  ctx.translate(0, Math.sin(t / 180) * 1.05);
+  const hurt = t - (injuries.get(p.id) ?? -999);
+  const won = t - (victories.get(p.id) ?? -999) < 900;
+  const shooting = t - (recoil.get(p.id) ?? -999) < 205;
+  const motion = !el("still").checked;
+  const bob = motion ? Math.sin(t / 180 + p.id) * 1.05 : 0;
+  const flinch = motion ? Math.max(0, 1 - hurt / 180) : 0;
+  ctx.translate(-flinch * 3, bob + flinch * 2);
+  ctx.rotate(-flinch * 0.24);
   ctx.rotate(Math.sin(p.a) * 0.16);
-  for (const k of [-1, 1]) {
-    ctx.save();
-    ctx.scale(k, 1);
-    cut(ink, 5, -21, 19, -34, 22, -10);
-    cut("#ffbd23", 11, -21, 17, -28, 19, -15);
-    ctx.restore();
-  }
+  if (p.power === 2) {
+    // Swept fins lean back under thrust.
+    const tilt = p.jet ? 6 : 0;
+    for (let k = 0; k < 3; k++) {
+      const x = k * 10 - 7,
+        y = -30 - k * 2;
+      cut(ink, x - 7, -16, x - 16 - tilt, y, x - 3, y + 3, x + 11, -16);
+      cut(
+        k === 1 ? "#ffef85" : "#ff812d",
+        x - 6,
+        -19,
+        x - 12 - tilt,
+        y + 3,
+        x - 2,
+        y + 6,
+        x + 6,
+        -18,
+      );
+    }
+  } else
+    for (const k of [-1, 1]) {
+      ctx.save();
+      ctx.scale(k, 1);
+      if (p.power === 1) {
+        cut(ink, 4, -18, 6, -31, 16, -29, 25, -20, 20, -6);
+        cut("#a78dff", 7, -21, 9, -28, 14, -27, 21, -19, 18, -13);
+        cut("#fff5ff", 8, -26, 11, -28, 18, -23, 14, -23);
+      } else {
+        ctx.translate(12, -17);
+        ctx.rotate(
+          motion
+            ? Math.min(0.42, Math.abs(p.w) * 0.014 + flinch * 0.25) -
+                bob * 0.045
+            : 0,
+        );
+        cut(ink, -7, -4, 7, -17, 10, 7);
+        cut("#ffbd23", -1, -4, 5, -11, 7, 2);
+      }
+      ctx.restore();
+    }
   box(-22, -26, 45, 33, ink, 16);
   box(-20, -24, 41, 29, flashHit ? "white" : metal, 14);
   box(-13, -22, 14, 3, "#ffffffa8");
   box(-14, -18, 36, 21, ink, 10);
   box(-12, -16, 32, 16, lacquer(-16, 16, "#2459ac", "#111331", "#070d2d"), 9);
   cut("#67bfff4d", -10, -12, -5, -16, 2, -16, -5, -6);
+  const eye = p.h < 30 ? "#ff805e" : p.buff ? "#fff381" : "#cfffff";
+  const blink = (t + p.id * 391) % 3400 < 90;
   for (const k of [-1, 1]) {
     ctx.save();
-    ctx.translate(5 + k * 8, -7);
-    ctx.rotate(-k * 0.39);
-    ctx.shadowColor = "#3cffff";
-    ctx.shadowBlur = 5;
-    box(-5, -2, 10, (t + p.id * 391) % 3400 < 90 ? 1 : 4, "#dcffff", 3);
+    ctx.translate(
+      5 + k * 8 + Math.abs(Math.cos(p.a)) * 1.2,
+      -7 + Math.sin(p.a) * 2,
+    );
+    if (hurt < 160) {
+      cut(eye, -5 * k, -4, 4 * k, 0, -5 * k, 4, -2 * k, 0);
+    } else if (won) {
+      cut(eye, -5, 2, -1, -4, 1, -4, 5, 2, 1, 0, -1, 0);
+    } else {
+      ctx.rotate(-k * (shooting ? 0.52 : p.h < 30 ? -0.25 : 0.22));
+      const h = blink ? 1 : shooting ? 3 : p.jet ? 7 : 5;
+      box(-5, -h / 2, 10, h, eye, 3);
+      if (!blink) box(-4, -h / 2, 8, 1, "#fff");
+    }
     ctx.restore();
   }
-  ring(-17, -6, 6, ink, 1, true);
-  ring(-17, -6, 4, "#ff9926", 1, true);
-  box(-19, -9, 3, 4, "#ffe3a7");
+  if (p.power === 1) {
+    ring(-17, -6, 8, ink, 1, true);
+    ring(-17, -6, 5, "#c9a4ff", 2);
+    cut("#fff", -20, -6, -17, -10, -14, -6, -17, -2);
+  } else {
+    ring(-17, -6, 6, ink, 1, true);
+    ring(-17, -6, 4, "#ff9926", 1, true);
+    box(-19, -9, 3, 4, "#ffe3a7");
+  }
   ctx.restore();
   ctx.translate(4, 5);
   ctx.rotate(d === 1 ? p.a : Math.PI - p.a);
@@ -1535,6 +1602,9 @@ function frame(t: number) {
     if (!el("still").checked) fragments(ctx, land, dt);
     else resetChips();
   } else resetChips();
+  if (!el("still").checked && !el("low").checked)
+    weather(ctx, land, state.ps, cx, cy, w / scale, h / scale, t, dt);
+  else clearWeather();
   hazards(el("still").checked ? 0 : t, w / scale, h / scale);
   if (state.arena)
     discharges(
@@ -1645,6 +1715,11 @@ function frame(t: number) {
         t,
       );
   for (const shot of state.shots) {
+    if (
+      Math.abs(shot.x - cx) > w / scale / 2 + 250 ||
+      Math.abs(shot.y - cy) > h / scale / 2 + 250
+    )
+      continue;
     const s = interp(
       shot,
       previous.shots.find((o) => o.uid === shot.uid),
@@ -1727,6 +1802,13 @@ function frame(t: number) {
       Math.max(0, t - f.t) /
       (big ? 760 : f.kind === "ko" ? 670 : f.kind === "hit" ? 460 : 290);
     if (u > 1) return false;
+    if (
+      f.kind !== "ray" &&
+      !big &&
+      (Math.abs(f.x - cx) > w / scale / 2 + 155 ||
+        Math.abs(f.y - cy) > h / scale / 2 + 155)
+    )
+      return true;
     ctx.save();
     ctx.globalAlpha = 1 - u;
     if (big && Math.hypot(me!.x - f.x, me!.y - f.y) < f.z)

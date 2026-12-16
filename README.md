@@ -2,6 +2,8 @@
 
 [Play Paradise Lost](https://rift-riot.joshapps.workers.dev/) · Bend reality. Break everything.
 
+[Pilot close-ups](docs/pilots.webp) · In-engine helmet designs and expressions during combat.
+
 [Combat preview](docs/combat.webp) · All six blasters, ability effects and staged in-engine detonations. Run `bash tests/visual.sh` with Chromium, Python Playwright and Pillow installed to generate a preview in a temporary build.
 
 [Rift Rush and Pilot Career screenshots](docs/rush.webp)

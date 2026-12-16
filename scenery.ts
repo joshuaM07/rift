@@ -396,7 +396,7 @@ function tile(l: Land, tx: number, ty: number) {
 }
 // Project the back rim toward the camera's vanishing point. A tile owns
 // both its front texture and its mesh, so terrain edits evict both.
-type Face = [number, number, number, number, string];
+type Face = [number, number, number, number, string, number, number];
 const mesh = new WeakMap<HTMLCanvasElement, Face[]>();
 function walls(l: Land, left: number, top: number) {
   const faces: Face[] = [];
@@ -423,6 +423,8 @@ function walls(l: Land, left: number, top: number) {
             u,
             v,
             pal[ny < 0 ? 1 : ny ? 5 : nx < 0 ? 2 : 3],
+            nx,
+            ny,
           ]);
           start = -1;
         }
@@ -431,30 +433,54 @@ function walls(l: Land, left: number, top: number) {
   }
   return faces;
 }
-function relief(c: C, cv: HTMLCanvasElement, cx: number, cy: number) {
-  for (const [x, y, u, v, color] of mesh.get(cv)!) {
-    const dx = (cx - x) * 0.042,
-      dy = (cy - y) * 0.042 - 15;
-    const ex = (cx - u) * 0.042,
-      ey = (cy - v) * 0.042 - 15;
-    c.fillStyle = color;
-    c.beginPath();
-    c.moveTo(x, y);
-    c.lineTo(u, v);
-    c.lineTo(u + ex, v + ey);
-    c.lineTo(x + dx, y + dy);
-    c.closePath();
-    c.fill();
-    c.strokeStyle = color;
-    c.lineWidth = 1;
-    c.stroke();
-    c.strokeStyle = "#19164166";
-    c.lineWidth = 3;
-    c.beginPath();
-    c.moveTo(x + dx, y + dy);
-    c.lineTo(u + ex, v + ey);
-    c.stroke();
+// Batch visible projected faces by material. Back-facing quads are hidden
+// by the opaque front mask, so they never need to enter the draw queue.
+function relief(
+  c: C,
+  cv: HTMLCanvasElement,
+  cx: number,
+  cy: number,
+  w: number,
+  h: number,
+) {
+  const groups = new Map<string, Path2D>();
+  const rim = new Path2D();
+  for (const [x, y, u, v, color, nx, ny] of mesh.get(cv)!) {
+    if ((cx - x) * 0.042 * nx + ((cy - y) * 0.042 - 15) * ny <= 0) continue;
+    if (
+      x > cx + w / 2 + 50 ||
+      u < cx - w / 2 - 50 ||
+      y > cy + h / 2 + 50 ||
+      v < cy - h / 2 - 50
+    )
+      continue;
+    const a = x + (cx - x) * 0.042,
+      b = y + (cy - y) * 0.042 - 15;
+    const d = u + (cx - u) * 0.042,
+      e = v + (cy - v) * 0.042 - 15;
+    let path = groups.get(color);
+    if (!path) {
+      path = new Path2D();
+      groups.set(color, path);
+    }
+    path.moveTo(x, y);
+    path.lineTo(u, v);
+    path.lineTo(d, e);
+    path.lineTo(a, b);
+    path.closePath();
+    rim.moveTo(a, b);
+    rim.lineTo(d, e);
   }
+  if (!groups.size) return;
+  c.lineWidth = 1;
+  for (const [color, path] of groups) {
+    c.fillStyle = c.strokeStyle = color;
+    c.fill(path);
+    c.stroke(path);
+  }
+  c.lineWidth = 3;
+  c.strokeStyle = "#19164166";
+  c.stroke(rim);
 }
 function structures(
   c: C,
@@ -603,7 +629,7 @@ export function terrain(
     ) {
       const cv = tile(l, i, j);
       tiles.push({ cv, i, j });
-      relief(c, cv, cx, cy);
+      relief(c, cv, cx, cy, w, h);
     }
   c.restore();
   for (const { cv, i, j } of tiles) c.drawImage(cv, i * size, j * size);
@@ -657,6 +683,8 @@ export function terrain(
       );
   }
 }
+// The sky pans across a larger painted canvas. Scale only on resize.
+const skies = new Map<string, HTMLCanvasElement>();
 export function backdrop(
   c: C,
   x: number,
@@ -677,23 +705,58 @@ export function backdrop(
       sh =
         strip < 0 ? img.naturalHeight : Math.floor(img.naturalHeight / 2) - 4;
     const k = Math.max((w * 1.12) / sw, (h * 1.14) / sh);
+    const key = img.src + strip;
+    let scaled = skies.get(key);
+    const dw = Math.ceil(sw * k),
+      dh = Math.ceil(sh * k);
+    if (dw * dh > 4200000) {
+      c.globalAlpha = alpha;
+      c.drawImage(
+        img,
+        0,
+        strip < 0 ? 0 : strip * (sh + 4) + 2,
+        sw,
+        sh,
+        (w - dw) * mix(u),
+        (h - dh) * mix(y / 1300),
+        dw,
+        dh,
+      );
+      c.globalAlpha = 1;
+      return;
+    }
+    if (!scaled || scaled.width !== dw || scaled.height !== dh) {
+      scaled = document.createElement("canvas");
+      scaled.width = dw;
+      scaled.height = dh;
+      scaled
+        .getContext("2d")!
+        .drawImage(
+          img,
+          0,
+          strip < 0 ? 0 : strip * (sh + 4) + 2,
+          sw,
+          sh,
+          0,
+          0,
+          dw,
+          dh,
+        );
+      if (skies.size >= 2 && !skies.has(key))
+        skies.delete(skies.keys().next().value!);
+      skies.set(key, scaled);
+    }
     c.globalAlpha = alpha;
     c.drawImage(
-      img,
-      0,
-      strip < 0 ? 0 : strip * (sh + 4) + 2,
-      sw,
-      sh,
-      (w - sw * k) * mix(u),
-      (h - sh * k) * mix((y - (strip === 2 ? 960 : 0)) / 1300),
-      sw * k,
-      sh * k,
+      scaled,
+      Math.round((w - dw) * mix(u)),
+      Math.round((h - dh) * mix(y / 1300)),
     );
     c.globalAlpha = 1;
   }
   if (depth < 1) {
-    layer(jungle, 1, x / 3900);
-    layer(atlas, red, (x - 3360) / 6000, 0);
+    if (red < 1) layer(jungle, 1, x / 3900);
+    if (ice < 1) layer(atlas, red, (x - 3360) / 6000, 0);
     layer(atlas, ice, (x - 9000) / 2520, 1);
   }
   layer(cave, depth, x / W);
@@ -722,26 +785,9 @@ export function backdrop(
     c.fillRect(-280, -280, 560, 560);
     c.restore();
   }
-  for (let i = 0; i < 70; i++) {
-    const u = (noise(i + 22) * w * 3 + t * 0.024 - x * 0.24 + w * 4) % w;
-    const v =
-      (noise(i) * h * 3 +
-        t * (fire || depth ? -0.035 : 0.032) -
-        y * 0.12 +
-        h * 1000) %
-      h;
-    c.fillStyle = fire
-      ? "#ffd673"
-      : depth
-        ? "#6bfaff99"
-        : ice
-          ? "#fff9"
-          : "#fff7bb99";
-    c.beginPath();
-    c.arc(u, v, 1 + (i % 3), 0, 7);
-    c.fill();
-  }
 }
+const shade = document.createElement("canvas");
+shade.width = 0;
 export function foreground(
   c: C,
   x: number,
@@ -752,18 +798,24 @@ export function foreground(
 ) {
   const b = biome(x, y);
   c.save();
-  const vignette = c.createRadialGradient(
-    w * 0.5,
-    h * 0.45,
-    h * 0.4,
-    w * 0.5,
-    h * 0.45,
-    Math.hypot(h, w) * 0.53,
-  );
-  vignette.addColorStop(0, "#0c042800");
-  vignette.addColorStop(1, "#0c04286e");
-  c.fillStyle = vignette;
-  c.fillRect(0, 0, w, h);
+  if (shade.width !== w || shade.height !== h) {
+    shade.width = w;
+    shade.height = h;
+    const g = shade.getContext("2d")!;
+    const vignette = g.createRadialGradient(
+      w * 0.5,
+      h * 0.45,
+      h * 0.4,
+      w * 0.5,
+      h * 0.45,
+      Math.hypot(w, h) * 0.53,
+    );
+    vignette.addColorStop(0, "#0c042800");
+    vignette.addColorStop(1, "#0c04286e");
+    g.fillStyle = vignette;
+    g.fillRect(0, 0, w, h);
+  }
+  c.drawImage(shade, 0, 0);
   // Near-camera fronds, wind-blown red pennants and clusters of faceted crystals.
   for (let i = -1; i < Math.ceil(w / 330) + 2; i++) {
     const seed = i + Math.floor((x * 1.24) / 330);
