@@ -255,6 +255,12 @@ function practice() {
   receive({ ...local.state(), full: [] });
 }
 el("solo").textContent = choice("solobots") ? "Play vs bots" : "Solo practice";
+// Render only. Reconciliation always uses the server pose and outstanding inputs.
+let correctionX = 0, correctionY = 0, correctedAt = 0;
+const remaining = (now: number) =>
+  Math.max(0, Math.min(1, 1 - (now - correctedAt) / 85));
+const drawnPilots = new Map<number, Pilot>();
+const drawnShots = new Map<number, (typeof state.shots)[number]>();
 let previous = state;
 let localPrev: Pilot | undefined,
   stepAt = 0,
@@ -310,7 +316,7 @@ function showScore() {
   for (const v of state.vaults)
     if (v.ready <= state.t && me && dist(me, v) < 700) dot(v, "#ffce54", 4);
   for (const p of state.ps)
-    if (p.online && !p.dead && (state.t % 104 < 26 || p.id === state.crown))
+    if (p.online && !p.dead && p.id !== id)
       dot(p, p.id === state.crown ? "#ffeb65" : "#ff4c69", 6);
   dot(me, "#49ffdf", 7);
   board.append(chart);
@@ -321,6 +327,8 @@ function showScore() {
 }
 function receive(m: any) {
   if (m.full) {
+    drawnPilots.clear();
+    drawnShots.clear();
     land = new Land(m.arena);
     localPrev = undefined;
     fx = [];
@@ -354,6 +362,15 @@ function receive(m: any) {
     return;
   }
   previous = state;
+  // Start the next interpolation where the last one actually reached on early packets.
+  if (!local && !m.full && m.phase === 1) {
+    previous = {
+      ...state,
+      ps: state.ps.map((p) => drawnPilots.get(p.id) ?? p),
+      shots: state.shots.map((s) => drawnShots.get(s.uid) ?? s),
+    };
+  }
+  if (m.full) previous = m;
   state = m;
   last = performance.now();
   canvas.dataset.arena = String(state.arena);
@@ -371,10 +388,26 @@ function receive(m: any) {
     fx.push({ x: p.x, y: p.y, t: performance.now(), kind: "warp" });
   if (state.t === 3600 && previous.t < 3600) say("30 SECONDS LEFT");
   if (local && !m.full) remember();
+  const predicted = me;
   me = { ...p };
   pending = pending.filter((i) => i.n > p.ack);
   if (!me.dead && !state.vaults.some((v) => v.owner === id))
     for (const i of pending) move(me, i, land);
+  if (!local && !m.full && predicted && !predicted.dead && !me.dead &&
+      m.phase === 1 && dist(predicted, me) < 55) {
+    const weight = remaining(last);
+    correctionX = correctionX * weight + predicted.x - me.x;
+    correctionY = correctionY * weight + predicted.y - me.y;
+    correctedAt = last;
+    if (Math.hypot(correctionX, correctionY) > 55) correctionX = correctionY = 0;
+    if (localPrev) {
+      localPrev.x += me.x - predicted.x;
+      localPrev.y += me.y - predicted.y;
+    }
+  } else {
+    correctionX = correctionY = 0;
+    if (!local) localPrev = undefined;
+  }
   menu.hidden = m.phase === 1;
   el("home").hidden = true;
   el("room").hidden = false;
@@ -666,25 +699,25 @@ function compass(w: number, h: number) {
   minimap(ctx, x, y, mw);
   const dot = (p: { x: number; y: number }, col: string, r: number) =>
     ring(x + (p.x / W) * mw, y + (p.y / H) * mw * 0.4, r, col, 1, true);
-  // Brief intermittent contacts leave time to hide between pulses.
-  const pulse = state.t % 104;
-  if (pulse < 26)
-    for (const p of state.ps)
-      if (p.online && !p.dead && p !== me && p.id !== id)
-        dot(p, "#ff677d", 2.8);
+  let nearest: Pilot | undefined, crown: Pilot | undefined;
+  let best = Infinity;
   if (state.mode === 3) dot(beacon(state.t, state.arena), "#ffe068", 5);
-  const crown = state.ps.find((p) => p.id === state.crown);
+  for (const p of state.ps) {
+    if (!p.online || p.dead) continue;
+    if (p.id === state.crown) crown = p;
+    if (p.id === id) continue;
+    dot(p, "#160e28", 4);
+    dot(p, "#ff5374", 3);
+    const distance = dist(me, p);
+    if (distance < best) {
+      best = distance;
+      nearest = p;
+    }
+  }
   if (crown) dot(crown, "#ffd03b", 5);
-  if (!me.dead && (pulse < 26 || crown)) {
+  if (!me.dead) {
     const self = me;
-    const target =
-      crown && crown.id !== id
-        ? crown
-        : pulse < 26
-          ? state.ps
-              .filter((o) => o.id !== id && o.online && !o.dead)
-              .sort((a, b) => dist(self, a) - dist(self, b))[0]
-          : undefined;
+    const target = crown && crown.id !== id ? crown : nearest;
     if (
       target &&
       (Math.abs(target.x - cx) * scale > w / 2 ||
@@ -699,7 +732,6 @@ function compass(w: number, h: number) {
         Math.max(24, Math.min(h - 24, y)),
       );
       ctx.rotate(angle);
-      ctx.globalAlpha = target === crown ? 1 : Math.min(1, (26 - pulse) / 8);
       cut("#150d33", 16, 0, -8, -12, -4, 0, -8, 12);
       cut(
         target === crown ? "#ffda53" : "#ff5374",
@@ -1498,6 +1530,11 @@ function frame(t: number) {
           y: localPrev.y + (me.y - localPrev.y) * u,
         }
       : { ...me };
+  if (!local) {
+    const weight = remaining(t);
+    pose.x += correctionX * weight;
+    pose.y += correctionY * weight;
+  }
   if (!touch)
     pose.a = Math.atan2(
       (my - h / 2) / scale + cy - pose.y,
@@ -1693,7 +1730,7 @@ function frame(t: number) {
     label(guns[d.g], 0, -24, 11);
     ctx.restore();
   }
-  const blend = Math.max(0, Math.min(1, (t - last) / (local ? 50 : 100)));
+  const blend = Math.max(0, Math.min(1, (t - last) / 50));
   function interp<T extends { x: number; y: number }>(p: T, old?: T) {
     return !old || Math.hypot(old.x - p.x, old.y - p.y) > 185
       ? p
@@ -1703,17 +1740,15 @@ function frame(t: number) {
           y: old.y + (p.y - old.y) * blend,
         };
   }
-  for (const p of state.ps)
-    if (!p.dead && p.online)
-      pilot(
-        p.id === id
-          ? pose
-          : interp(
-              p,
-              previous.ps.find((o) => o.id === p.id),
-            ),
-        t,
-      );
+  drawnPilots.clear();
+  drawnShots.clear();
+  for (const p of state.ps) {
+    if (p.dead || !p.online) continue;
+    const visible = p.id === id ? pose :
+      interp(p, previous.ps.find((o) => o.id === p.id && !o.dead));
+    if (!local) drawnPilots.set(p.id, visible);
+    pilot(visible, t);
+  }
   for (const shot of state.shots) {
     if (
       Math.abs(shot.x - cx) > w / scale / 2 + 250 ||
@@ -1724,6 +1759,7 @@ function frame(t: number) {
       shot,
       previous.shots.find((o) => o.uid === shot.uid),
     );
+    if (!local) drawnShots.set(s.uid, s);
     ctx.save();
     ctx.translate(s.x, s.y);
     ctx.rotate(Math.atan2(s.w, s.v));

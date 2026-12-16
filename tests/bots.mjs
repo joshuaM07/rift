@@ -48,7 +48,7 @@ clients
 await wait(12000);
 const [a, b] = clients;
 const frames = [...a.frames.keys()].filter((t) => t > 0 && b.frames.has(t));
-assert(frames.length > 15);
+assert(frames.length > 160, "expected near 20 Hz over 12 seconds");
 for (const t of frames) {
   const { ps, mode } = a.frames.get(t);
   assert.equal(mode, 3);

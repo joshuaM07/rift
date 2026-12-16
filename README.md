@@ -14,7 +14,7 @@
 
 **Rift Rush** moves the scoring zone every 21 seconds. Hold it alone with a clear line to the center for four seconds to earn a point. Rivals can interrupt a hold by stepping inside. Three KOs earn one extra point. The first pilot to 15 wins, or the highest score at 3:30. On the tactical map, gold marks the current zone and white marks the next one.
 
-**Volatile crystals** flash when hit. Get clear before the chain reaches you. Credit follows the pilot who started the reaction. The little red arrow appears on radar pulses for the nearest rival off screen. A gold arrow tracks the crown holder.
+**Volatile crystals** flash when hit. Get clear before the chain reaches you. Credit follows the pilot who started the reaction. Both maps always show living connected opponents. The red arrow points to the nearest rival when they are off screen. A gold arrow tracks the crown holder.
 
 **Pilot career** in the lobby tracks local matches, four medals, levels and your ten highest scores. Finish against at least one opponent to earn XP. Unlock jet trails at 100, 350, 800 and 1,600 XP. Cosmetics are local to this browser. Clearing site data resets the career.
 
@@ -57,6 +57,6 @@ Run `npx wrangler login`, verify the account with `npx wrangler whoami`, then `n
 
 ## Architecture
 
-TypeScript + Vite. Canvas 2D renders layered procedural pilots, terrain and effects over layered landscapes, perspective-projected scenery and destructible terrain with illustrated materials. Web Audio synthesizes the soundtrack and cues. No runtime asset services. The Worker owns one authoritative Durable Object per room, 20 Hz simulation, 10 Hz snapshots and ordered crater edits. A 1,600 × 640 occupancy grid uses 1,024 KB per simulation. In-memory reconnect tokens reserve a seat for 30 seconds. A Worker restart can expire the match.
+TypeScript + Vite. Canvas 2D renders layered procedural pilots, terrain and effects over layered landscapes, perspective-projected scenery and destructible terrain with illustrated materials. Web Audio synthesizes the soundtrack and cues. No runtime asset services. The Worker owns one authoritative Durable Object per room, 20 Hz simulation, 20 Hz snapshots and ordered crater edits. A 1,600 × 640 occupancy grid uses 1,024 KB per simulation. In-memory reconnect tokens reserve a seat for 30 seconds. A Worker restart can expire the match.
 
 [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) lists 100k requests and 13k GB-s daily on Free. Eight clients at 20 inputs/s for 210 s send 33,600 messages, about 1,680 billable request equivalents plus connections. At 128 MB that match uses about 26.25 GB-s before lobby time. Idle connected rooms also count toward duration. The account shares limits across projects. Keep this a friends-only playtest.

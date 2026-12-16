@@ -161,7 +161,7 @@ export class Room {
       if (id === g.host) g.host = this.peers.keys().next().value || 0;
       this.send();
       if (!this.peers.size) {
-        clearInterval(this.timer);
+        clearTimeout(this.timer);
         this.timer = 0;
       }
       this.leases.set(
@@ -207,18 +207,20 @@ export class Room {
     if (this.timer || this.game.phase !== 1) return;
     this.last = this.game.edits.length;
     let due = Date.now() + 50;
-    this.timer = setInterval(() => {
+    const tick = () => {
       const now = Date.now();
       due = Math.max(now - 100, due);
+      const before = this.game.t;
       while (now >= due && this.game.phase === 1) {
         this.game.step();
         due += 50;
-        if (!(this.game.t % 2) || Number(this.game.phase) === 2) this.send();
       }
-      if (this.game.phase !== 1) {
-        clearInterval(this.timer);
-        this.timer = 0;
-      }
-    }, 50);
+      // Publish once per tick. Coalesce catch-up work after a delayed timer.
+      if (this.game.t !== before || this.game.phase !== 1) this.send();
+      this.timer = this.game.phase === 1
+        ? setTimeout(tick, Math.max(1, due - Date.now()))
+        : 0;
+    };
+    this.timer = setTimeout(tick, 50);
   }
 }
