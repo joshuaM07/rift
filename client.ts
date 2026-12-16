@@ -191,11 +191,13 @@ function join() {
   say(token ? "Reconnecting…" : "Connecting…");
   ws = new WebSocket(location.origin.replace("http", "ws") + "/r/" + key);
   const socket = ws;
+  latency = 0;
   let baseline: any;
   let heard = performance.now();
   const watchdog = setInterval(() => {
     if (socket !== ws || socket.readyState >= 2) return;
     if (socket.readyState === 1 && state.phase !== 1 && baseline) return;
+    if (baseline && !document.hidden && socket.bufferedAmount < 1024) send({type:"probe",stamp:performance.now()});
     // Connecting and receiving the initial terrain can take longer than a live tick gap.
     const deadline = socket.readyState === 0 ? 35000 : baseline ? 8000 : 15000;
     if (performance.now() - heard > deadline) {
@@ -215,6 +217,7 @@ function join() {
     send({
       type: "join",
       compact: true,
+      tactical: true,
       name: nick.value || "Pilot",
       c: color,
       power: choice("power"),
@@ -223,8 +226,16 @@ function join() {
   };
   ws.onmessage = (e) => {
     if (socket !== ws) return;
-    heard = performance.now();
     const m = JSON.parse(e.data);
+    if (m.pong !== undefined) {
+      latency = Math.round(performance.now()-m.pong);
+      return;
+    }
+    if (m.order) {
+      markPoint(m.order);
+      return;
+    }
+    heard = performance.now();
     if (m.token) {
       id = m.id;
       token = m.token;
@@ -325,8 +336,30 @@ function remember() {
 const chart = document.createElement("canvas");
 chart.width = 640;
 chart.height = 256;
+type Marker = { x:number; y:number; until:number; by:string };
+let marker: Marker | undefined;
+let latency = 0, fps = 0, sampled = 0, frames = 0;
+let lastBoard = 0;
+function markPoint(order: Marker) {
+  marker = order;
+  say(state.mode === 5 ? order.by + " • Rally here" : "Waypoint set");
+  sound("ready");
+}
+chart.onpointerdown = e => {
+  if (!me || state.phase !== 1) return;
+  e.preventDefault();
+  const rect = chart.getBoundingClientRect();
+  const x = Math.round((e.clientX-rect.left)*W/rect.width);
+  const y = Math.round((e.clientY-rect.top)*H/rect.height);
+  if (state.mode !== 5) markPoint({x,y,until:state.t+600,by:me.name});
+  else if (local) {
+    const order = local.rally(id,x,y);
+    if (order) markPoint(order);
+  } else send({type:"rally",x,y});
+};
 function showScore() {
   if (!me || !menu.hidden) return;
+  lastBoard = performance.now();
   board.hidden = false;
   standings(board, state.ps, id);
   const c = chart.getContext("2d")!;
@@ -382,7 +415,17 @@ function showScore() {
     dot(c, "#ff46de", 10);
   }
   dot(me, "#49ffdf", 7);
-  board.append(chart);
+  if (marker && state.t < marker.until) {
+    dot(marker,"#191227",12);
+    dot(marker,"#ffdf49",9);
+    dot(marker,"#191227",4);
+  }
+  const stats = document.createElement("div");
+  stats.className = "telemetry";
+  stats.textContent = (state.mode === 5 ? "Tap map to rally" : "Tap map for waypoint") +
+    "   •   " + (fps || "–") + " FPS" + (local ? "   •   SOLO" : "   •   " +
+    (latency ? latency+" ms RTT" : "measuring…"));
+  board.append(stats,chart);
   const caption = document.createElement("small");
   caption.textContent =
     state.mode === 5 ? "W • Wardens (cyan)     R • Ravagers (red)     ◎ • Core" :
@@ -398,6 +441,7 @@ function receive(m: any) {
     localPrev = undefined;
     fx = [];
     rewardLine = "";
+    marker = undefined;
     lastKO = lastConfirm = -Infinity;
     hitUntil = wound = chain = 0;
     rival = -1;
@@ -521,6 +565,12 @@ function receive(m: any) {
       medal.textContent = best.best
         ? "Longest streak • " + best.name + " × " + best.best
         : "No eliminations";
+      if (state.mode === 5) {
+        const breaker = [...sorted].sort((a,b)=>b.coreDamage-a.coreDamage)[0];
+        medal.textContent = state.bases.map((b,i)=>factions[i]+" "+b.hp+" HP").join(" • ") +
+          (breaker.coreDamage ? "  •  Top raid: "+breaker.name+" "+breaker.coreDamage : "") +
+          (p.restored ? "  •  Repaired "+p.restored : "");
+      }
       if (rewardLine) medal.textContent += "   •   " + rewardLine;
       el("list").append(medal);
     } else
@@ -542,7 +592,7 @@ function receive(m: any) {
           ? "Rematch"
           : "Start riot";
   }
-  if (!board.hidden) showScore();
+  if (!board.hidden && performance.now()-lastBoard >= 150) showScore();
   updateAccess();
   for (const e of m.events || []) effect(e);
 }
@@ -578,6 +628,13 @@ function updateAccess() {
       "MATCH THE RUNES  ·  " +
       Math.max(0, (v.until - state.t) / 20).toFixed(1) +
       "s";
+    return;
+  }
+  const home = state.bases?.[me.team];
+  if (home && me.gems && home.hp < integrity && state.t < 4200 &&
+      state.t - home.hit >= 60 && dist(me, home)<105 && land.visible(me,home)) {
+    prompt.hidden = prompt.disabled = false;
+    prompt.textContent = (touch ? "" : "F • ")+"Repair +"+Math.min(150,integrity-home.hp)+" HP  ◆ 1";
     return;
   }
   const box = state.vaults.find(
@@ -809,9 +866,32 @@ function fortress(t: number) {
     cut(hot?"#fff":col,0,-22,17,0,0,21,-17,0);
     if (i) cut(edge,-15,-12,0,-4,15,-12,0,15);
     else cut(edge,-15,6,0,-12,15,6,0,0);
+    // Fractures accumulate as the core loses integrity. Repairs seal them.
+    ctx.save();
+    for (let n=0; n<Math.floor((1-hp)*7); n++) {
+      ctx.rotate(2.4);
+      cut(edge,-2,-37,6,-26,2,-22,8,-11,-3,-23,1,-27);
+      cut("#fff6b8",0,-33,4,-26,0,-23,2,-27);
+    }
+    ctx.restore();
+    if (!el("low").checked && t && (hp < 0.35 || hot)) {
+      for (let n=0; n<12; n++) {
+        const f = ((t/660+n*0.173)%1);
+        const a = n*2.4+t/1500;
+        ctx.globalAlpha = 1-f;
+        const r = 40 + f*62;
+        box(Math.cos(a)*r, Math.sin(a)*r-f*f*46, 3, 7, "#ffe889");
+      }
+      ctx.globalAlpha = 1;
+    }
     box(-80,-93,160,29,edge,8);
     label((me?.team===i?"DEFEND":"DESTROY")+" • "+factions[i].toUpperCase(),0,-76,11);
-    box(-72,-71,144*hp,4,col);
+    box(-72,-71,144*hp,4,hp < 0.35 ? "#ffdd5e" : col);
+    if (i === me?.team && hp < 1 && state.t < 4200) {
+      const wait = Math.ceil((60-state.t+base.hit)/20);
+      box(-80,67,160,23,edge,6);
+      label(wait > 0 ? "REPAIR LOCK  "+wait+"s" : "REPAIR  ◆ 1   /   +"+Math.min(150, integrity-base.hp),0,83,11);
+    }
     ctx.restore();
   });
 }
@@ -934,6 +1014,7 @@ function compass(w: number, h: number) {
     dot(base, "#101531", 4);
     dot(base, banners[i], 2);
   });
+  if (marker) dot(marker,"#ffdf49",4);
   dot(me, state.mode === 5 ? "#ffffff" : "#76ffeb", 3.5);
   label(
     (state.arena ? sectorName : zone)(me.x, me.y) + "  ◆ " + me.gems,
@@ -1021,11 +1102,14 @@ canvas.onpointermove = stick;
 canvas.onpointerdown = (e) => {
   canvas.setPointerCapture(e.pointerId);
   touch = e.pointerType === "touch";
-  if (Math.abs(e.clientX - innerWidth / 2) < 67 && e.clientY < 51) {
+  const radarWidth = innerWidth < 800 ? 114 : 160;
+  if ((Math.abs(e.clientX - innerWidth / 2) < 67 && e.clientY < 51) ||
+      (e.clientX >= innerWidth-radarWidth-14 && e.clientX <= innerWidth-14 &&
+       e.clientY >= 60 && e.clientY <= 60+radarWidth*0.4)) {
     board.hidden ? showScore() : (board.hidden = true);
     return;
   }
-  if (!board.hidden) board.hidden = true;
+  if (!board.hidden) { board.hidden = true; return; }
   if (!touch) {
     stick(e);
     tap = input.f = true;
@@ -1148,6 +1232,19 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
       streakTime = now;
       sound(chain > 1 ? "chain" : "kill");
     }
+  }
+  if (kind === "overtime") {
+    say("SUDDEN DEATH • Break the tie");
+    sound("alarm");
+    return;
+  }
+  if (kind === "repair") {
+    if (me?.team === z) {
+      say(name+" repaired home  +"+angle);
+      sound("get");
+    }
+    fx.push({kind:"repair",x,y,t:now});
+    return;
   }
   if (kind === "siege") {
     if (me?.team === z) {
@@ -1734,6 +1831,14 @@ let lastFrame = 0;
 function frame(t: number) {
   requestAnimationFrame(frame);
   if (!me || !menu.hidden || (prefs.open && local)) return;
+  if (!sampled) sampled = t;
+  frames++;
+  if (t-sampled >= 1000) {
+    fps = Math.round(frames*1000/(t-sampled));
+    sampled = t;
+    frames = 0;
+  }
+  if (marker && marker.until <= state.t) marker = undefined;
   const w = innerWidth,
     h = innerHeight;
   if (canvas.width !== w || canvas.height !== h) {
@@ -1878,6 +1983,17 @@ function frame(t: number) {
       state.t,
     );
   landmarks(t);
+  if (marker) {
+    ctx.save();
+    ctx.translate(marker.x,marker.y);
+    const pulse = el("still").checked ? 0 : Math.sin(t/160)*4;
+    glow(ctx,0,0,53,"#ffe94788");
+    ring(0,0,19+pulse,"#ffdf49",3);
+    cut("#ffdf49",0,-5,-14,-34,14,-34);
+    box(-51,-60,102,21,"#151229ef");
+    label(state.mode===5 ? "RALLY" : "WAYPOINT",0,-45,12);
+    ctx.restore();
+  }
   if (state.core) heistWorld(t);
   if (state.mode === 5) fortress(el("still").checked ? 0 : t);
   for (const b of state.fields) {
@@ -2076,7 +2192,14 @@ function frame(t: number) {
     if (big && Math.hypot(me!.x - f.x, me!.y - f.y) < f.z)
       ctx.globalAlpha *= 0.68;
     ctx.translate(f.x, f.y);
-    if (f.kind === "dust" || f.kind === "land") {
+    if (f.kind === "repair") {
+      ring(0,0,55+40*u,"#71ffaf",4);
+      for (let i=-2;i<=2;i++) {
+        const y = -45 - (el("still").checked ? 0 : u*78) + 13*Math.abs(i);
+        box(i*29-2,y,4,16,"#88ffc2");
+        box(i*29-8,y+6,16,4,"#88ffc2");
+      }
+    } else if (f.kind === "dust" || f.kind === "land") {
       spray(ctx, land, f.x, f.y, u, f.kind === "land", el("low").checked);
     } else if (f.kind === "warp") {
       riftBurst(u, f.z);
@@ -2172,7 +2295,8 @@ function frame(t: number) {
   box(47, 53, 1.49 * Math.max(0, me.h), 8, me.h <= 30 ? "#ff5465" : "#87f878");
   box(47, 71, 1.49 * me.fuel, 7, cyan);
   for (let i = 1; i < 5; i++) box(47 + 29.8 * i, 53, 2, 8, opaque, 0);
-  const seconds = Math.max(0, Math.ceil((4200 - state.t) / 20));
+  const overtime = state.mode===5 && state.t>=4200;
+  const seconds = Math.max(0, Math.ceil(((overtime ? 4800 : 4200) - state.t) / 20));
   const order = ranked(state.ps);
   box(w / 2 - 77, 12, 154, 49, opaque, 12);
   label(
@@ -2189,7 +2313,7 @@ function frame(t: number) {
     "#" +
       (order.findIndex((o) => o.id === id) + 1) +
       "    " +
-      modes[state.mode].toUpperCase(),
+      (overtime ? "SUDDEN DEATH" : modes[state.mode].toUpperCase()),
     w / 2,
     49,
     10,
@@ -2306,6 +2430,11 @@ function frame(t: number) {
     }
     ring(mx, my, 9, "#161331", 3);
     ring(mx, my, 8, t < hitUntil ? "#ff3863" : "white", t < hitUntil ? 5 : 2);
+  }
+  if (marker) {
+    objectiveArrow(w,h,marker,"#ffdf49");
+    box(w/2-71,108,142,20,"#1a132ae8");
+    label((state.mode===5 ? "RALLY " : "WAYPOINT ")+Math.round(dist(me,marker)/18)+"m • "+Math.ceil((marker.until-state.t)/20)+"s", w/2,122,11);
   }
   compass(w, h);
   if (me.dead) {

@@ -65,6 +65,8 @@ export function player(id: number, name: string, c: number, power: number) {
     id,
     name,
     team: -1,
+    coreDamage: 0,
+    restored: 0,
     c,
     power,
     x: 0,
@@ -317,6 +319,17 @@ export class Game {
       key > 4
     )
       return;
+    const home = this.bases[p.team];
+    if (key === 0 && home && p.gems && home.hp < integrity && home.hp > 0 &&
+        this.t < 4200 && this.t - home.hit >= 60 && dist(p,home) < 105 &&
+        this.l.visible(p,home) && !this.vaults.some(v=>v.owner===p.id)) {
+      const amount = Math.min(integrity-home.hp,150);
+      p.gems--;
+      p.restored += amount;
+      home.hp += amount;
+      this.events.push(["repair",home.x,home.y,p.team,p.name,amount]);
+      return;
+    }
     const v = this.vaults.find(
       (b) => dist(b, p) < 90 && this.l.visible(p, b) && b.ready <= this.t,
     );
@@ -398,6 +411,19 @@ export class Game {
   mode = 0;
   bases: (Point & { hp: number; hit: number })[] = [];
   winner = -1;
+  // Orders travel only to teammates. Keep them out of shared snapshots.
+  orders = new Map<number, Point & { until:number; by:string }>();
+  rally(id:number,x:number,y:number) {
+    const p = this.ps.find(o=>o.id===id);
+    if (!p?.online || p.team < 0 || this.mode !== 5 || this.phase !== 1 ||
+        !Number.isFinite(x) || !Number.isFinite(y) || x<0 || x>W || y<0 || y>H)
+      return;
+    const old = this.orders.get(p.team);
+    if (old && old.until-this.t > 120) return;
+    const order = {x:Math.round(x), y:Math.round(y), until:this.t+160, by:p.name};
+    this.orders.set(p.team,order);
+    return order;
+  }
   private lastSites: number[] = [];
   prepareSiege() {
     const sites = (this.arena ? pads : spawnPads).map(([x,y]) => ({x,y:y-60}));
@@ -412,10 +438,12 @@ export class Game {
     const first = Math.floor(Math.random()*2);
     this.ps.forEach((p,i) => p.team = (i+first)%2);
   }
-  strike(team: number, damage: number) {
+  strike(team: number, damage: number, attacker?: Pilot) {
     const base = this.bases[team];
     if (!base?.hp) return;
-    base.hp = Math.max(0,base.hp-Math.ceil(damage));
+    const dealt = Math.min(base.hp, Math.ceil(damage));
+    if (attacker) attacker.coreDamage += dealt;
+    base.hp -= dealt;
     if (this.t-base.hit > 35) this.events.push(["siege",base.x,base.y,team]);
     base.hit = this.t;
     if (!base.hp) this.events.push(["boom",base.x,base.y,226]);
@@ -550,6 +578,8 @@ export class Game {
     for (const p of this.ps)
       Object.assign(p, {
         x: 0,
+        coreDamage: 0,
+        restored: 0,
         gems: 0,
         gateCd: 0,
         k: 0,
@@ -565,6 +595,7 @@ export class Game {
       });
     this.bases = [];
     this.winner = -1;
+    this.orders.clear();
     for (const p of this.ps) p.team = -1;
     if (this.mode === 5) this.prepareSiege();
     for (const p of this.ps) this.spawn(p);
@@ -637,7 +668,7 @@ export class Game {
       if (user && user.team >= 0) {
         const base = this.bases[1-user.team];
         const falloff = 1 - Math.max(0,dist(base,s)-42)/r;
-        if (falloff > 0) this.strike(1-user.team,falloff*(r>100?220:95));
+        if (falloff > 0) this.strike(1-user.team,falloff*(r>100?220:95),user);
       }
     }
     const op: Edit = [this.l.rev + 1, Math.round(s.x), Math.round(s.y), r];
@@ -794,7 +825,7 @@ export class Game {
             if (this.ignite(this.contact(x, y), p.id)) break;
             const base = this.bases[1-p.team];
             if (base && Math.hypot(x-base.x,y-base.y) <= 42) {
-              this.strike(1-p.team,85);
+              this.strike(1-p.team,85,p);
               break;
             }
             const target = this.ps.find(
@@ -875,7 +906,7 @@ export class Game {
             });
             this.events.push(["alarm", s.x, s.y, s.g]);
           } else if (s.g === 1) this.blast(s);
-          else if (coreHit) this.strike(1-side,s.g===2?12:14);
+          else if (coreHit) this.strike(1-side,s.g===2?12:14,this.ps.find(o=>o.id===s.id));
           else if (p)
             this.hurt(
               p,
@@ -894,7 +925,9 @@ export class Game {
     if (this.mode === 4) this.updateCore();
     if (this.bases.length) {
       const [a,b] = this.bases;
-      if (this.t >= 4200 || !a.hp || !b.hp) {
+      if (this.t === 4200 && a.hp && a.hp === b.hp)
+        this.events.push(["overtime",a.x,a.y,0]);
+      if (!a.hp || !b.hp || this.t >= 4800 || (this.t >= 4200 && a.hp !== b.hp)) {
         this.winner = a.hp === b.hp ? -1 : a.hp > b.hp ? 0 : 1;
         this.phase = 2;
       }

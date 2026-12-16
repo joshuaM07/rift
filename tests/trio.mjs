@@ -15,12 +15,14 @@ function connect(c, token) {
   w.bytes = 0;
   w.post = (m) => w.send(JSON.stringify({ ...m, version: 6 }));
   w.on("open", () =>
-    w.post({ type: "join", name: "Bot", power: 0, c, token, compact: c !== 0 }),
+    w.post({ type: "join", name: "Bot", power: 0, c, token, tactical:true, compact: c !== 0 }),
   );
   w.on("message", (data) => {
     bytes += data.length;
     frames++;
     const m = JSON.parse(data);
+    if (m.order) w.order = m.order;
+    if (m.pong) w.pong = m.pong;
     if (m.token) Object.assign(w, { pilot: m.id, token: m.token });
     if (m.ps) {
       w.state = expand(w.state, m);
@@ -43,6 +45,16 @@ function input(w) {
 const pump = setInterval(() => peers.forEach(input), 50);
 await wait(3500);
 const [a,b,c] = peers;
+if (process.env.MODE === "5") {
+  const side = w => a.state.ps.find(p=>p.id===w.pilot).team;
+  const pair = peers.filter(w=>peers.some(o=>o!==w && side(w)===side(o)));
+  pair[0].post({type:"rally",x:800,y:900});
+  pair[1].post({type:"probe",stamp:77});
+  await wait(500);
+  assert.equal(pair[1].pong,77);
+  assert.equal(pair[1].order.x,800);
+  assert(!peers.find(w=>!pair.includes(w)).order);
+}
 for (let i=0; i<55; i++) input(b);
 await wait(800);
 assert.equal(b.readyState, 1);

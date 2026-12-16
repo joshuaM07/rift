@@ -16,6 +16,10 @@ with sync_playwright() as pw:
         p.screenshot(path=f"/tmp/siege{arena}.png")
         p.keyboard.down("Tab")
         assert "Wardens" in p.inner_text("#board")
+        p.locator("#board canvas").dispatch_event("pointerdown",{"clientX":550,"clientY":350})
+        p.wait_for_timeout(300)
+        assert "FPS" in p.inner_text("#board")
+        assert "Rally" in p.inner_text("#msg")
         p.screenshot(path=f"/tmp/route{arena}.png")
         assert not errors,errors
         p.close()

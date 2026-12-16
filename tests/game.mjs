@@ -544,3 +544,51 @@ test("Siege shots pass through allies, damage the enemy core and decide timeout"
   g.step();
   assert.equal(g.winner,a.team);
 });
+
+test("Siege repairs consume gems only after damage stops and never in overtime",()=>{
+  const g = new Game();
+  const p = player(1,"Pilot",0,0);
+  g.ps = [p];
+  g.mode = 5;
+  g.start();
+  const base = g.bases[p.team];
+  Object.assign(p,{x:base.x,y:base.y,gems:3});
+  g.strike(p.team,200);
+  g.interact(p.id,0);
+  assert.equal(base.hp,800);
+  g.t=60;
+  g.interact(p.id,0);
+  assert.equal(base.hp,950);
+  g.interact(p.id,0);
+  assert.equal(base.hp,1000);
+  assert.equal(p.restored,200);
+  assert.equal(p.gems,1);
+  g.t=4199;
+  g.step();
+  assert.equal(g.phase,1);
+  g.strike(1-p.team,1,p);
+  assert.equal(p.coreDamage,1);
+  g.step();
+  assert.equal(g.winner,p.team);
+  assert.equal(g.phase,2);
+});
+
+test("Orders are bounded, team scoped and cleared for rematches",()=>{
+  const g = new Game();
+  g.ps = [player(1,"Alice",0,0),player(2,"Bob",1,0)];
+  g.mode = 5;
+  g.start();
+  assert(!g.rally(1,NaN,100));
+  assert(!g.rally(2,-1,0));
+  assert.equal(g.rally(1,800,500).until,160);
+  assert(!g.rally(1,900,500));
+  assert(g.rally(2,900,500));
+  assert.equal(g.orders.size,2);
+  assert(!("orders" in g.state()));
+  g.start();
+  assert.equal(g.orders.size,0);
+  g.t=4799;
+  g.step();
+  assert.equal(g.phase,2);
+  assert.equal(g.winner,-1);
+});

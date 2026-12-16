@@ -75,7 +75,9 @@ export class Brain {
     const defend = home && (guard || (t-home.hit < 50 && range(p,home)<850));
     const siegeGoal = defend ? enemy && range(enemy,home)<600 ? enemy :
       {x:home.x+Math.sin(phase/50)*160,y:home.y-45} : away;
-    const objective = siegeGoal || (g.mode === 3 ? beacon(t, g.arena)
+    const order = g.orders.get(p.team);
+    const rally = order && order.until > t && !(guard && t-home.hit < 60) ? order : null;
+    const objective = rally || siegeGoal || (g.mode === 3 ? beacon(t, g.arena)
       : g.core?.carrier === p.id ? g.core.exit : g.core);
     // Patrol locally when no opponents are nearby.
     const patrol = Math.sin(phase / 85) > 0 ? 1 : -1;

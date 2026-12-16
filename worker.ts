@@ -42,6 +42,7 @@ export default {
 };
 export class Room {
   game = new Game();
+  tactical = new WeakSet<WebSocket>();
   compact = new WeakSet<WebSocket>();
   encoder = new Encoder();
   peers = new Map<number, WebSocket>();
@@ -88,6 +89,7 @@ export class Room {
           ![0, 1, 2].includes(m.power)
         )
           return ws.close(4001, "Invalid pilot");
+        if (m.tactical === true) this.tactical.add(ws);
         if (m.compact === true) this.compact.add(ws);
         const old = this.tokens.get(m.token);
         if (!old && g.ps.length >= 8) return ws.close(4002, "Room full");
@@ -115,6 +117,22 @@ export class Room {
         return;
       }
       if (this.peers.get(id) !== ws) return;
+      if (m.type === "probe" && Number.isFinite(m.stamp)) {
+        this.write(ws, JSON.stringify({pong:m.stamp}));
+        return;
+      }
+      if (m.type === "rally") {
+        const order = g.rally(id,m.x,m.y);
+        if (order) {
+          const team = g.ps.find(p=>p.id===id)?.team;
+          const reply = JSON.stringify({order});
+          for (const p of g.ps) {
+            const peer = this.peers.get(p.id);
+            if (p.team === team && peer && this.tactical.has(peer)) this.write(peer,reply);
+          }
+        }
+        return;
+      }
       if (m.type === "start" && id === g.host && g.phase !== 1) {
         g.arena = m.arena === 1 ? 1 : 0;
         g.mode = [1, 2, 3, 4, 5].includes(m.mode) ? m.mode : 0;

@@ -20,11 +20,14 @@ export function standings(parent: HTMLElement, ps: Pilot[], id: number) {
     }
     return r;
   };
-  row(["PILOT", "PTS", "KO", "OUT", "AST", "DMG"], true);
-  for (const p of ranked(ps)) {
+  const siege = ps.some(p=>p.team>=0);
+  row(["PILOT", siege ? "CORE" : "PTS", "KO", "OUT", "AST", "DMG"], true);
+  const order = ranked(ps);
+  if (siege) order.sort((a,b)=>a.team-b.team || b.coreDamage-a.coreDamage || b.restored-a.restored);
+  for (const p of order) {
     const r = row([
       (p.team === 0 ? "W · " : p.team === 1 ? "R · " : "") + p.name.slice(0, 14) + (p.online ? "" : " · away"),
-      ...[points(p), p.k, p.deaths, p.assists, p.damage].map(String),
+      ...[siege ? p.coreDamage : points(p), p.k, p.deaths, p.assists, p.damage].map(String),
     ]);
     if (p.id === id) r.className = "mine";
     r.cells[0].style.borderLeft =
@@ -93,7 +96,7 @@ export function career(): Career {
   }
 }
 export function gain(p: Pilot, won: boolean) {
-  return 20 + 5 * p.k + 3 * p.assists + (won ? 40 : 0) + p.bonus * 6;
+  return 20 + Math.floor((p.coreDamage + p.restored)/25) + 5 * p.k + 3 * p.assists + (won ? 40 : 0) + p.bonus * 6;
 }
 const goals = [
   ["Heavy hitter", 1200, "damage", 30],
