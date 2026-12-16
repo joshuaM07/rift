@@ -11,6 +11,7 @@ import {
   standings,
   record,
   gain,
+  settle,
   openCareer,
   career,
   trails,
@@ -104,6 +105,9 @@ const modes = ["Classic Riot", "Total Mayhem", "Crown Chase", "Rift Rush"];
 const board = el("board");
 el("record").textContent = record();
 let trail = career().trail;
+let rewardLine = "";
+let lastKO = -Infinity, chain = 0, rival = -1;
+let lastConfirm = -Infinity;
 const profile = document.getElementById("career") as HTMLDialogElement;
 el("record").onclick = () => openCareer(profile);
 profile.onclose = () => {
@@ -370,6 +374,10 @@ function receive(m: any) {
     land = new Land(m.arena);
     localPrev = undefined;
     fx = [];
+    rewardLine = "";
+    lastKO = lastConfirm = -Infinity;
+    hitUntil = wound = chain = 0;
+    rival = -1;
     clearWeather();
     injuries.clear();
     recoil.clear();
@@ -466,8 +474,15 @@ function receive(m: any) {
     if (m.phase === 2 && previous.phase !== 2 && !m.full) {
       const won = sorted[0].id === id;
       sound(won ? "win" : "loss");
-      if (sorted.length > 1)
+      if (sorted.length > 1) {
+        const before = career();
+        const result = settle(p, before.contracts);
+        const earned = gain(p, won) + result.bonus;
+        const unlocked = trails.filter(([, cost]) => before.xp < cost && before.xp + earned >= cost);
+        rewardLine = ["+" + earned + " XP", ...result.completed,
+          ...unlocked.map(([name]) => name + " trail unlocked")].join("  •  ");
         el("record").textContent = record(p, won, modes[m.mode]);
+      }
     }
     el("heading").textContent =
       m.phase === 2
@@ -482,8 +497,7 @@ function receive(m: any) {
       medal.textContent = best.best
         ? "Longest streak • " + best.name + " × " + best.best
         : "No eliminations";
-      if (sorted.length > 1 && !m.full)
-        medal.textContent += "   •   +" + gain(p, sorted[0].id === id) + " XP";
+      if (rewardLine) medal.textContent += "   •   " + rewardLine;
       el("list").append(medal);
     } else
       el("list").innerText = sorted
@@ -988,13 +1002,21 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
   }
   if (kind === "ko") {
     if (typeof angle === "number") victories.set(angle, now);
-    if (sourceX === id) deathBy = z;
+    if (sourceX === id) {
+      deathBy = z;
+      rival = angle ?? -1;
+      lastKO = -Infinity;
+    }
     feed.unshift({ text: z + "  ✦  " + name, end: now + 3150 });
     feed.length = Math.min(3, feed.length);
     if (angle === id) {
-      streakText = sourceY >= 2 ? sourceY + " × STREAK" : "KO   +1";
+      chain = now - lastKO <= 3000 ? chain + 1 : 1;
+      lastKO = now;
+      streakText = chain > 1 ? (chain === 2 ? "DOUBLE KO" : chain + " × RAPID")
+        : sourceX === rival ? "PAYBACK" : sourceY >= 2 ? sourceY + " × STREAK" : "KO";
+      if (sourceX === rival) rival = -1;
       streakTime = now;
-      sound("kill");
+      sound(chain > 1 ? "chain" : "kill");
     }
   }
   if (kind === "claim" && z === id) {
@@ -1041,8 +1063,19 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
     flash = z > 100 ? 0.38 : 0.14;
   }
   if (kind === "hit" && name === id) kick = 4;
-  if (kind === "hit" && z === id && name !== id)
-    hitUntil = performance.now() + 150;
+  if (kind === "hit" && z === id && name !== id) {
+    hitUntil = now + 150;
+    if (now - lastConfirm > 75) {
+      sound("confirm");
+      lastConfirm = now;
+    }
+    const group = fx.find(f => f.kind === "hit" && f.z === id && f.name === name && now - f.t < 175);
+    if (group) {
+      group.angle += angle;
+      Object.assign(group, { x, y, t: now });
+      return;
+    }
+  }
   if (kind !== "dash" && Math.hypot(x - cx, y - cy) < 740)
     sound(kind, z, (x - cx) / 700);
   if (!nearby && kind !== "ray") return;
@@ -1348,6 +1381,7 @@ function pilot(p: Pilot, t: number) {
   if (p.safe || p.buff) mantle(p, t);
   if ((lastVy.get(p.id) || 0) > 7 && p.w === 0 && land.solid(p.x, p.y + 24)) {
     landings.set(p.id, t);
+    if (p.id === id) sound("land", lastVy.get(p.id));
     if (!el("still").checked && fx.length < 110)
       fx.push({ kind: "land", x: p.x, y: p.y + 21, t });
   }
@@ -1355,8 +1389,10 @@ function pilot(p: Pilot, t: number) {
   const squash = el("still").checked
     ? 0
     : Math.max(0, 1 - (t - (landings.get(p.id) ?? -500)) / 160) * 0.18;
-  ctx.translate(0, 20 * squash);
-  ctx.scale(d * (1 + squash), 1 - squash);
+  const stretch = el("still").checked ? 0 : Math.min(0.09, Math.max(0, -p.w - 6) * 0.007);
+  const compression = squash - stretch;
+  ctx.translate(0, 20 * compression);
+  ctx.scale(d * (1 + compression), 1 - compression);
   ctx.rotate(Math.max(-0.17, Math.min(0.17, p.v * d * 0.009)));
   const grounded = floor < 26;
   const stride = el("still").checked ? 0 : Math.min(1, Math.abs(p.v) / 10);
@@ -1913,10 +1949,14 @@ function frame(t: number) {
       ctx.globalAlpha = 1 - u * 0.68;
       ctx.strokeStyle = "#140d25";
       ctx.lineWidth = 4;
-      ctx.font = "1000 17px system-ui";
+      const heavy = f.angle >= 35;
+      const size = heavy ? 22 : 17;
+      const lift = el("still").checked ? 34 : 30 + u * 39;
+      ctx.font = "900 " + size + "px system-ui";
       ctx.textAlign = "center";
-      ctx.strokeText(String(f.angle), 12, -30 - u * 39);
-      label(String(f.angle), 12, -30 - u * 39, 17);
+      ctx.strokeText(String(f.angle), 12, -lift);
+      ctx.fillStyle = heavy ? "#ffdc6d" : "#ffffff";
+      ctx.fillText(String(f.angle), 12, -lift);
     } else if (f.kind === "dash") {
       ctx.scale(f.z, 1);
       for (let i = 0; i < 6; i++)

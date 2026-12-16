@@ -56,6 +56,7 @@ type Career = {
   best: number;
   xp: number;
   captures: number;
+  contracts: number[];
   history: Run[];
   trail: number;
 };
@@ -66,6 +67,7 @@ const empty: Career = {
   best: 0,
   xp: 0,
   captures: 0,
+  contracts: [0, 0, 0],
   history: [],
   trail: 0,
 };
@@ -75,6 +77,7 @@ export const trails = [
   ["Spectre", 350, "#863dff", "#ff82e7"],
   ["Aurora", 800, "#118c86", "#92ff72"],
   ["Supernova", 1600, "#ff287e", "#ffea85"],
+  ["Event Horizon", 2400, "#6225f5", "#ff4198"],
 ] as const;
 export function career(): Career {
   try {
@@ -92,6 +95,26 @@ export function career(): Career {
 export function gain(p: Pilot, won: boolean) {
   return 20 + 5 * p.k + 3 * p.assists + (won ? 40 : 0) + p.bonus * 6;
 }
+const goals = [
+  ["Heavy hitter", 1200, "damage", 30],
+  ["Wingman", 5, "assists", 45],
+  ["Hot streak", 3, "rounds with a 3+ streak", 60],
+] as const;
+
+// Repeatable across matches. Carry extra progress into the next cycle.
+export function settle(p: Pilot, progress: number[]) {
+  const earned = [p.damage, p.assists, Number(p.best >= 3)];
+  const completed: string[] = [];
+  let bonus = 0;
+  const next = goals.map(([title, target, , reward], i) => {
+    const total = (progress[i] || 0) + earned[i];
+    const count = Math.floor(total / target);
+    if (count) completed.push(title + (count > 1 ? " ×" + count : ""));
+    bonus += count * reward;
+    return total % target;
+  });
+  return { next, bonus, completed };
+}
 export function record(p?: Pilot, won = false, mode = "Classic Riot") {
   const s = career();
   if (p) {
@@ -99,7 +122,9 @@ export function record(p?: Pilot, won = false, mode = "Classic Riot") {
     s.wins += Number(won);
     s.kos += p.k;
     s.best = Math.max(s.best, p.best);
-    s.xp += gain(p, won);
+    const result = settle(p, s.contracts);
+    s.contracts = result.next;
+    s.xp += gain(p, won) + result.bonus;
     if (p.rush) s.captures += p.bonus;
     s.history = [
       { name: p.name, score: points(p), mode, k: p.k, won },
@@ -133,7 +158,8 @@ export function openCareer(dialog: HTMLDialogElement) {
   const bar = add("progress", "") as HTMLProgressElement;
   bar.max = 200;
   bar.value = s.xp % 200;
-  add("p", s.wins + " wins in " + s.games + " matches   •   " + s.kos + " KOs");
+  add("p", s.wins + (s.wins === 1 ? " win in " : " wins in ") + s.games +
+    (s.games === 1 ? " match" : " matches") + "   •   " + s.kos + (s.kos === 1 ? " KO" : " KOs"));
   add("small", "JET TRAILS    /    LOCAL COSMETICS");
   const grid = add("div", "");
   trails.forEach(([name, cost, base, color], i) => {
@@ -149,6 +175,13 @@ export function openCareer(dialog: HTMLDialogElement) {
       openCareer(dialog);
     };
     grid.append(b);
+  });
+  add("small", "REPEATABLE CONTRACTS");
+  goals.forEach(([title, target, unit, reward], i) => {
+    add("p", title + "  ·  " + s.contracts[i] + "/" + target + " " + unit + "  ·  +" + reward + " XP");
+    const progress = add("progress", "") as HTMLProgressElement;
+    progress.max = target;
+    progress.value = s.contracts[i];
   });
   add("small", "MEDALS");
   for (const [title, n, max] of [

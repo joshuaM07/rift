@@ -112,6 +112,18 @@ export function sound(kind: string, g = 0, pan = 0) {
 }
 function play(kind: string, g: number) {
   switch (kind) {
+    case "land":
+      tone(110 + g * 2, 38, 0.15, 0.28, "triangle");
+      tone(1200, 80, 0.095, 0.14, "noise");
+      break;
+    case "confirm":
+      tone(1050, 1550, 0.06, 0.18, "triangle");
+      tone(1520, 1680, 0.05, 0.1, "sine", 0.025);
+      break;
+    case "chain":
+      [660, 880, 1108].forEach((f, i) =>
+        tone(f, f * 1.04, 0.17, 0.38, "triangle", i * 0.055));
+      break;
     case "kill":
       tone(580, 580, 0.12, 0.48, "triangle");
       tone(870, 920, 0.27, 0.54, "triangle", 0.075);

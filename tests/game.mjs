@@ -260,7 +260,7 @@ test("Scarcity and telegraph for legendary replenishment", () => {
 });
 
 import { shards, contact, beacon, period, capture } from "../rush.ts";
-import { points, career, record } from "../league.ts";
+import { points, career, settle, record } from "../league.ts";
 test("Rift Rush resets contested holds, pays the holder and rotates", () => {
   const g = match();
   g.mode = 3;
@@ -431,4 +431,15 @@ test("rooms start human-only and bots respect spawn shields and reaction time", 
   assert.equal(ai.decide(g, bot, 1).f, false);
   assert.equal(ai.target, host.id);
   assert.equal(ai.aimAt, 16);
+});
+
+test("contracts carry excess and award only newly crossed thresholds", () => {
+  const p = player(1, "Pilot", 0, 0);
+  Object.assign(p, { damage: 2500, assists: 3, best: 4 });
+  const a = settle(p, [100, 2, 2]);
+  assert.equal(a.bonus, 165);
+  assert.deepEqual(a.next, [200, 0, 0]);
+  const quiet = settle(player(2, "Wing", 1, 1), a.next);
+  assert.equal(quiet.bonus, 0);
+  assert.deepEqual(quiet.next, a.next);
 });
