@@ -24,7 +24,7 @@ import {
   minimap,
 } from "./scenery.ts";
 import { zone, gates, vents } from "./world.ts";
-import { dist } from "./game.ts";
+import { dist, banners, factions, integrity } from "./game.ts";
 import { unlock, sound, intensity } from "./audio.ts";
 import {
   Game,
@@ -101,7 +101,7 @@ colors.forEach((c, i) => {
   el("palette").append(b);
   if (!i) b.click();
 });
-const modes = ["Classic Riot", "Total Mayhem", "Crown Chase", "Rift Rush", "Core Heist"];
+const modes = ["Classic Riot", "Total Mayhem", "Crown Chase", "Rift Rush", "Core Heist", "Core Siege"];
 const board = el("board");
 el("record").textContent = record();
 let trail = career().trail;
@@ -154,6 +154,7 @@ function modeHelp() {
           "Hunt the crown for double points. Hold it for 20s to score.",
           "Hold the moving rift alone for 4s or land 3 KOs for +1.",
           "Grab the pink core. Reach the green gate for +5. KOs give +1.",
+          "Defend your core. Break theirs. Most core HP wins at timeout.",
         ][choice("solomode")];
 }
 modeHelp();
@@ -360,7 +361,12 @@ function showScore() {
     if (v.ready <= state.t && me && dist(me, v) < 700) dot(v, "#ffce54", 4);
   for (const p of state.ps)
     if (p.online && !p.dead && p.id !== id)
-      dot(p, p.id === state.crown ? "#ffeb65" : "#ff4c69", 6);
+      dot(p, banners[p.team] || (p.id === state.crown ? "#ffeb65" : "#ff4c69"), 6);
+  state.bases?.forEach((b,i) => {
+    dot(b, banners[i], 11);
+    dot(b, "#101531", 7);
+    dot(b, banners[i], 4);
+  });
   if (state.core) {
     const c = state.core;
     chart.getContext("2d")!.save();
@@ -379,6 +385,7 @@ function showScore() {
   board.append(chart);
   const caption = document.createElement("small");
   caption.textContent =
+    state.mode === 5 ? "W • Wardens (cyan)     R • Ravagers (red)     ◎ • Core" :
     state.core ? "PINK   Core   •   GREEN   Extraction   •   RED   Rival" :
     "BLUE   Lift   •   GOLD   Vault    •    PURPLE   Gate    •    RED   Rival";
   board.append(caption);
@@ -488,7 +495,7 @@ function receive(m: any) {
     bots.selectedIndex = Math.max(0, Math.min(bots.selectedIndex, seats));
     Array.from(bots.options).forEach((o, i) => (o.disabled = i > seats));
     if (m.phase === 2 && previous.phase !== 2 && !m.full) {
-      const won = sorted[0].id === id;
+      const won = state.mode === 5 ? p.team === state.winner : sorted[0].id === id;
       sound(won ? "win" : "loss");
       if (sorted.length > 1) {
         const before = career();
@@ -502,7 +509,8 @@ function receive(m: any) {
     }
     el("heading").textContent =
       m.phase === 2
-        ? sorted.length === 1
+        ? state.mode === 5 ? state.winner < 0 ? "Core Siege • Draw" : factions[state.winner] + " win"
+        : sorted.length === 1
           ? "Practice complete"
           : sorted[0].name + " wins"
         : "Paradise Lost • " + state.ps.length + "/8";
@@ -767,6 +775,47 @@ function heistHud(w: number, h: number) {
   objectiveArrow(w, h, target, col);
 }
 
+function fortress(t: number) {
+  state.bases.forEach((base,i) => {
+    if (Math.abs(cx-base.x)*scale > innerWidth/2+220 ||
+        Math.abs(cy-base.y)*scale > innerHeight/2+220) return;
+    const col = banners[i], hp = base.hp/integrity;
+    const hot = state.t - base.hit < 5;
+    ctx.save();
+    ctx.translate(base.x,base.y);
+    const edge = "#0b102c", metal = i ? "#793454" : "#296792";
+    // Recessed power cradle and paired shield pylons.
+    cut(edge,-112,41,-71,25,71,25,112,41,83,61,-83,61);
+    cut(metal,-102,41,-65,30,65,30,102,41,80,51,-80,51);
+    for (const side of [-1,1]) {
+      ctx.save();
+      ctx.scale(side,1);
+      cut(edge,48,42,65,-39,87,-63,96,16,80,46);
+      cut(metal,56,36,70,-33,84,-48,88,15,77,36);
+      cut(col,63,15,72,-30,82,-41,74,11);
+      for (let j=0;j<3;j++) box(33+j*14,44,9,4,col);
+      ctx.restore();
+    }
+    glow(ctx,0,0,95,col+"99");
+    for(let n=0;n<8;n++) {
+      ctx.rotate(Math.PI/4);
+      cut(n < Math.ceil(hp*8) ? col : metal,-14,-55,14,-55,10,-48,-10,-48);
+    }
+    ring(0,0,43,edge,1,true);
+    const u = Math.sin(t/390)*23;
+    cut(col,0,-40,36,-6,0,38,-36,-6);
+    cut("#ffffffac",0,-40,u,0,-36,-6);
+    cut("#170c4b88",u,0,36,-6,0,38);
+    cut(hot?"#fff":col,0,-22,17,0,0,21,-17,0);
+    if (i) cut(edge,-15,-12,0,-4,15,-12,0,15);
+    else cut(edge,-15,6,0,-12,15,6,0,0);
+    box(-80,-93,160,29,edge,8);
+    label((me?.team===i?"DEFEND":"DESTROY")+" • "+factions[i].toUpperCase(),0,-76,11);
+    box(-72,-71,144*hp,4,col);
+    ctx.restore();
+  });
+}
+
 function heistWorld(t: number) {
   const c = state.core!;
   const phase = el("still").checked ? 0 : t / 420;
@@ -835,7 +884,8 @@ function compass(w: number, h: number) {
     if (p.id === state.crown) crown = p;
     if (p.id === id) continue;
     dot(p, "#160e28", 4);
-    dot(p, "#ff5374", 3);
+    dot(p, banners[p.team] || "#ff5374", 3);
+    if (p.team >= 0 && p.team === me.team) continue;
     const distance = dist(me, p);
     if (distance < best) {
       best = distance;
@@ -862,7 +912,7 @@ function compass(w: number, h: number) {
       ctx.rotate(angle);
       cut("#150d33", 16, 0, -8, -12, -4, 0, -8, 12);
       cut(
-        target === crown ? "#ffda53" : "#ff5374",
+        target === crown ? "#ffda53" : banners[target.team] || "#ff5374",
         12,
         0,
         -5,
@@ -879,7 +929,12 @@ function compass(w: number, h: number) {
     dot(state.core.exit, "#78ff83", 5);
     dot(state.core, "#ff46de", 6);
   }
-  dot(me, "#76ffeb", 3.5);
+  state.bases?.forEach((base,i) => {
+    dot(base, banners[i], 7);
+    dot(base, "#101531", 4);
+    dot(base, banners[i], 2);
+  });
+  dot(me, state.mode === 5 ? "#ffffff" : "#76ffeb", 3.5);
   label(
     (state.arena ? sectorName : zone)(me.x, me.y) + "  ◆ " + me.gems,
     x + mw / 2,
@@ -1093,6 +1148,13 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
       streakTime = now;
       sound(chain > 1 ? "chain" : "kill");
     }
+  }
+  if (kind === "siege") {
+    if (me?.team === z) {
+      say("YOUR CORE IS UNDER ATTACK");
+      sound("fuse");
+    } else sound("confirm");
+    return;
   }
   if (kind === "steal" || kind === "loose" || kind === "extract" || kind === "relocate") {
     const who = z === id ? "You" : name;
@@ -1405,7 +1467,7 @@ function pilot(p: Pilot, t: number) {
     return;
   }
 
-  const c = colors[p.c],
+  const c = banners[p.team] || colors[p.c],
     d = Math.cos(p.a) < 0 ? -1 : 1,
     ink = "#12142e";
   ctx.save();
@@ -1445,7 +1507,7 @@ function pilot(p: Pilot, t: number) {
     ctx.restore();
   }
   box(-39, -52, 78, 19, p.id === id ? "#124465" : ink + "e6", 9);
-  label(p.name.slice(0, 10), 0, -39, 11);
+  label((p.team >= 0 ? factions[p.team][0]+" " : "") + p.name.slice(0, p.team>=0?8:10), 0, -39, 11);
   box(-26, -34, 0.52 * p.h, 3, c);
   if (!el("still").checked && (p.dashTime || (p.buff && p.power === 2))) {
     ctx.save();
@@ -1817,6 +1879,7 @@ function frame(t: number) {
     );
   landmarks(t);
   if (state.core) heistWorld(t);
+  if (state.mode === 5) fortress(el("still").checked ? 0 : t);
   for (const b of state.fields) {
     const black = b.g === 5,
       r = black ? 245 : 226;
@@ -2117,8 +2180,7 @@ function frame(t: number) {
       ":" +
       String(seconds % 60).padStart(2, "0") +
       "   •   " +
-      points(me) +
-      " / 15",
+      (state.mode===5 ? factions[me.team] : points(me) + " / 15"),
     w / 2,
     32,
     15,
@@ -2134,6 +2196,19 @@ function frame(t: number) {
   );
   if (state.mode === 3) rushHud(w, h);
   if (state.core) heistHud(w, h);
+  if (state.mode === 5) {
+    const home = state.bases[me.team];
+    const danger = state.t - home.hit < 65;
+    box(w/2-92,64,184,37,opaque,8);
+    state.bases.forEach((base,i) => {
+      const x = w/2-85+i*89;
+      label((i===me!.team?"HOME ":"RAID ") + Math.ceil(base.hp/10)+"%", x+40,80,11);
+      box(x,86,81,6,"#36344e");
+      box(x,86,81*base.hp/integrity,6,banners[i]);
+    });
+    objectiveArrow(w,h,state.bases[1-me.team],banners[1-me.team]);
+    if (danger || dist(me,home)>650) objectiveArrow(w,h,home,danger?"#ffde64":banners[me.team]);
+  }
   if (state.crown) {
     const king = state.ps.find((o) => o.id === state.crown);
     if (king) {

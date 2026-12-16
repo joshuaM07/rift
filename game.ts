@@ -22,6 +22,9 @@ import {
 import { W, H, vents, spawnPads, build, loot, gates, vaults } from "./world.ts";
 export { W, H } from "./world.ts";
 import { Brain, botName } from "./bots.ts";
+export const factions = ["Wardens", "Ravagers"];
+export const banners = ["#45eaff", "#ff496d"];
+export const integrity = 1000;
 export const colors = [
   "#26edff",
   "#ff537e",
@@ -61,6 +64,7 @@ export function player(id: number, name: string, c: number, power: number) {
   return {
     id,
     name,
+    team: -1,
     c,
     power,
     x: 0,
@@ -392,6 +396,30 @@ export class Game {
   t = 0;
   phase = 0;
   mode = 0;
+  bases: (Point & { hp: number; hit: number })[] = [];
+  winner = -1;
+  private lastSites: number[] = [];
+  prepareSiege() {
+    const sites = (this.arena ? pads : spawnPads).map(([x,y]) => ({x,y:y-60}));
+    const pairs = sites.flatMap((a,i) => sites.flatMap((b,j) => {
+      const d = dist(a,b);
+      return d >= 2300 && d <= 3900 && Math.abs(a.y-b.y) < 1750 &&
+        !this.lastSites.includes(i) && !this.lastSites.includes(j) &&
+        this.l.clear(a.x,a.y) && this.l.clear(b.x,b.y) ? [[i,j]] : [];
+    }));
+    this.lastSites = pairs[Math.floor(Math.random()*pairs.length)];
+    this.bases = this.lastSites.map(i => ({...sites[i], hp:integrity, hit:-100}));
+    const first = Math.floor(Math.random()*2);
+    this.ps.forEach((p,i) => p.team = (i+first)%2);
+  }
+  strike(team: number, damage: number) {
+    const base = this.bases[team];
+    if (!base?.hp) return;
+    base.hp = Math.max(0,base.hp-Math.ceil(damage));
+    if (this.t-base.hit > 35) this.events.push(["siege",base.x,base.y,team]);
+    base.hit = this.t;
+    if (!base.hp) this.events.push(["boom",base.x,base.y,226]);
+  }
   core: { x: number; y: number; exit: Point; carrier: number; until: number } | null = null;
 
   rollCore(origin: Point) {
@@ -440,6 +468,10 @@ export class Game {
   host = 0;
   inputs = new Map<number, Input>();
   spawn(p: Pilot) {
+    if (this.bases.length && p.team < 0) {
+      const count = (team: number) => this.ps.filter(o=>o.team===team && o.online).length;
+      p.team = count(0) <= count(1) ? 0 : 1;
+    }
     const points = (this.arena ? pads : spawnPads).map(([x, y]) => ({
       x,
       y: y - 21,
@@ -449,6 +481,12 @@ export class Game {
     );
     if (!safe.length) safe = [{ x: 148, y: 679 }];
     const live = this.ps.filter((o) => o !== p && !o.dead && o.online && o.x);
+    const home = this.bases[p.team];
+    if (home) {
+      safe = [-135,135,-70,70,0].map(dx => ({x:home.x+dx,y:home.y}))
+        .filter(o=>this.l.clear(o.x,o.y));
+      if (!safe.length) safe = [home];
+    }
     // Prefer a flank about three seconds out, with a steep penalty for spawn camping.
     const score = (b: Point) => {
       if (this.mode === 3) {
@@ -525,6 +563,10 @@ export class Game {
         delay: 0,
         cd: 0,
       });
+    this.bases = [];
+    this.winner = -1;
+    for (const p of this.ps) p.team = -1;
+    if (this.mode === 5) this.prepareSiege();
     for (const p of this.ps) this.spawn(p);
     this.core = null;
     if (this.mode === 4 && this.ps.length) this.rollCore(this.ps[0]);
@@ -535,6 +577,7 @@ export class Game {
     if (p.safe || p.dead) return;
     const dealt = Math.min(p.h, Math.ceil(h)),
       attacker = this.ps.find((o) => o.id === id);
+    if (attacker && attacker !== p && p.team >= 0 && attacker.team === p.team) return;
     if (attacker && attacker !== p) attacker.damage += dealt;
     p.regen = 105;
     p.h -= Math.ceil(h);
@@ -589,6 +632,14 @@ export class Game {
   }
   blast(s: Point & { g: number; id: number }) {
     const r = s.g === 4 ? 226 : s.g === 5 ? 142 : 94;
+    if (this.bases.length) {
+      const user = this.ps.find(p=>p.id===s.id);
+      if (user && user.team >= 0) {
+        const base = this.bases[1-user.team];
+        const falloff = 1 - Math.max(0,dist(base,s)-42)/r;
+        if (falloff > 0) this.strike(1-user.team,falloff*(r>100?220:95));
+      }
+    }
     const op: Edit = [this.l.rev + 1, Math.round(s.x), Math.round(s.y), r];
     this.l.apply(op);
     this.edits.push(op);
@@ -665,6 +716,8 @@ export class Game {
         for (const o of [...this.ps, ...this.shots]) {
           const d = dist(o, b);
           if (d > 245) continue;
+          if ("team" in o && o.team >= 0 && o.id !== b.id &&
+              this.ps.find(p=>p.id===b.id)?.team === o.team) continue;
           const f = ((1 - d / 245) * 6) / Math.max(24, d);
           o.v = clamp(o.v + (b.x - o.x) * f, 80);
           o.w = clamp(o.w + (b.y - o.y) * f, 80);
@@ -739,9 +792,14 @@ export class Game {
             y += 3 * w;
             if (this.l.solid(x, y) || x < 0 || x >= W || y < 0 || y >= H) break;
             if (this.ignite(this.contact(x, y), p.id)) break;
+            const base = this.bases[1-p.team];
+            if (base && Math.hypot(x-base.x,y-base.y) <= 42) {
+              this.strike(1-p.team,85);
+              break;
+            }
             const target = this.ps.find(
               (o) =>
-                o !== p &&
+                o !== p && (p.team < 0 || o.team !== p.team) &&
                 o.online &&
                 !o.dead &&
                 Math.hypot(o.x - x, o.y - y) < 21,
@@ -777,6 +835,8 @@ export class Game {
       }
     }
     this.shots = this.shots.filter((s) => {
+      let side = this.bases.length ? this.ps.find(o=>o.id===s.id)?.team ?? -1 : -1;
+      const base = this.bases[1-side];
       const n = Math.ceil(Math.hypot(s.v, s.w) / 3);
       for (let k = 0; k < n; k++) {
         s.x += s.v / n;
@@ -790,12 +850,13 @@ export class Game {
           this.ignite(this.contact(s.x, s.y), s.id)
         )
           return false;
-        const p = wall
+        const coreHit = !wall && base && dist(s,base)<=42;
+        const p = wall || coreHit
           ? null
           : this.ps.find(
-              (o) => o.online && !o.dead && o.id !== s.id && dist(o, s) < 22,
+              (o) => o.online && !o.dead && o.id !== s.id && (side < 0 || o.team !== side) && dist(o, s) < 22,
             );
-        if (wall || p) {
+        if (wall || p || coreHit) {
           if (p && p.power === 1 && p.buff && s.bounce < 2) {
             s.id = p.id;
             s.v *= -1;
@@ -814,6 +875,7 @@ export class Game {
             });
             this.events.push(["alarm", s.x, s.y, s.g]);
           } else if (s.g === 1) this.blast(s);
+          else if (coreHit) this.strike(1-side,s.g===2?12:14);
           else if (p)
             this.hurt(
               p,
@@ -830,10 +892,20 @@ export class Game {
     });
     if (this.mode === 3) this.updateRush();
     if (this.mode === 4) this.updateCore();
+    if (this.bases.length) {
+      const [a,b] = this.bases;
+      if (this.t >= 4200 || !a.hp || !b.hp) {
+        this.winner = a.hp === b.hp ? -1 : a.hp > b.hp ? 0 : 1;
+        this.phase = 2;
+      }
+      return;
+    }
     if (this.t >= 4200 || this.ps.some((p) => points(p) >= 15)) this.phase = 2;
   }
   state() {
     return {
+      bases: this.bases,
+      winner: this.winner,
       core: this.core,
       fields: this.fields,
       fuses: this.fuses,

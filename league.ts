@@ -23,13 +23,13 @@ export function standings(parent: HTMLElement, ps: Pilot[], id: number) {
   row(["PILOT", "PTS", "KO", "OUT", "AST", "DMG"], true);
   for (const p of ranked(ps)) {
     const r = row([
-      p.name.slice(0, 14) + (p.online ? "" : " · away"),
+      (p.team === 0 ? "W · " : p.team === 1 ? "R · " : "") + p.name.slice(0, 14) + (p.online ? "" : " · away"),
       ...[points(p), p.k, p.deaths, p.assists, p.damage].map(String),
     ]);
     if (p.id === id) r.className = "mine";
     r.cells[0].style.borderLeft =
       "3px solid " +
-      [
+      (p.team === 0 ? "#45eaff" : p.team === 1 ? "#ff496d" : [
         "#26edff",
         "#ff537e",
         "#ffbd34",
@@ -38,7 +38,7 @@ export function standings(parent: HTMLElement, ps: Pilot[], id: number) {
         "#ff8047",
         "#ff87ed",
         "#fff",
-      ][p.c];
+      ][p.c]);
   }
   parent.replaceChildren(t);
 }

@@ -8,7 +8,7 @@
 
 [Rift Rush and Pilot Career screenshots](docs/rush.webp)
 
-**Eclipse Station** is the second arena. Select it next to the mode in solo play or in the host controls before launching a room. All four modes support both maps. Fly through the breached reactor, dive against the four lifts or take the lower freight route. Gravity is lighter here. Nine coils flash red for 1.8 seconds before a pulse deals 38 damage and knocks exposed pilots back. Leave the warning circle or put intact terrain between yourself and the coil.
+**Eclipse Station** is the second arena. Select it next to the mode in solo play or in the host controls before launching a room. All six modes support both maps. Fly through the breached reactor, dive against the four lifts or take the lower freight route. Gravity is lighter here. Nine coils flash red for 1.8 seconds before a pulse deals 38 damage and knocks exposed pilots back. Leave the warning circle or put intact terrain between yourself and the coil.
 
 [Explore Eclipse Station](docs/eclipse.webp)
 
@@ -62,3 +62,5 @@ TypeScript + Vite. Canvas 2D renders layered procedural pilots, terrain and effe
 [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) lists 100k requests and 13k GB-s daily on Free. Eight clients at 20 inputs/s for 210 s send 33,600 messages, about 1,680 billable request equivalents plus connections. At 128 MB that match uses about 26.25 GB-s before lobby time. Idle connected rooms also count toward duration. The account shares limits across projects. Keep this a friends-only playtest.
 
 **Core Heist** is available in solo and private rooms on both maps. Fly into the pink core after your spawn shield expires. Carry it through the green extraction gate for five points. Each KO adds one point. The first pilot to 15 wins, or the leader at the end of the round. A KO or disconnect drops the core. The route changes on delivery or after 45 seconds. Hold Tab or tap the minimap to check the route.
+
+**Core Siege** pits the cyan Wardens against the red Ravagers. Choose it in solo or as private room host. Players are assigned to balanced sides automatically. Private rooms start with no bots. For solo play, choose at least one bot for opposition. Each faction spawns by its own 1,000 HP core. Both sites change on every rematch. The tactical map shows both cores and the HUD warns when home takes damage. Friendly fire is off, though self-damage and environmental hazards still apply. Destroy the opposing core to win. At 3:30 the core with more HP wins, with equal HP resulting in a draw. Individual KO totals do not end the round.

@@ -482,3 +482,65 @@ for (const arena of [0, 1]) test("Core Heist transfers, scores and resets on map
   g.start();
   assert.equal(g.state().core,null);
 });
+
+for (const arena of [0,1]) test("Siege balances teams, relocates both cores and awards the winning side on arena "+arena,()=>{
+  const g = new Game();
+  g.mode = 5;
+  g.arena = arena;
+  g.ps = [1,2,3].map(i=>player(i,"P"+i,i,1));
+  let previous = [];
+  for(let round=0;round<30;round++){
+    g.start(3);
+    assert.equal(g.ps.filter(p=>p.team===1).length,3);
+    for (const b of g.bases) {
+      assert(!previous.some(a=>a.x===b.x && a.y===b.y));
+      assert(g.l.clear(b.x,b.y));
+    }
+    previous = g.bases;
+    for (const p of g.ps) assert(Math.abs(p.x-g.bases[p.team].x)<150);
+  }
+  const [a,b,c] = g.ps;
+  c.safe = b.safe = 0;
+  g.hurt(c,a.id,50,5,0);
+  assert.equal(c.h,100);
+  g.hurt(b,a.id,50,5,0);
+  assert.equal(b.h,50);
+  a.k=20;
+  g.step();
+  assert.equal(g.phase,1);
+  g.blast({...g.bases[a.team],id:a.id,g:1});
+  assert.equal(g.bases[a.team].hp,1000);
+  g.blast({...g.bases[b.team],id:a.id,g:1});
+  assert(g.bases[b.team].hp<1000);
+  g.strike(b.team,1000);
+  g.step();
+  assert.equal(g.phase,2);
+  assert.equal(g.winner,a.team);
+  g.start();
+  g.t=4199;
+  g.step();
+  assert.equal(g.winner,-1);
+  g.mode=0;
+  g.start();
+  assert.equal(g.bases.length,0);
+  assert(g.ps.every(p=>p.team===-1));
+});
+
+test("Siege shots pass through allies, damage the enemy core and decide timeout", () => {
+  const g = new Game();
+  g.mode = 5;
+  g.ps = [1,2,3].map(i => player(i,"Pilot",i,0));
+  g.start();
+  const [a,b,c] = g.ps;
+  const target = g.bases[b.team];
+  Object.assign(target,{x:480,y:90});
+  Object.assign(a,{x:300,y:90,safe:0});
+  Object.assign(c,{x:375,y:90,safe:0});
+  g.inputs.set(a.id,{...idle,f:true,a:0});
+  for(let i=0;i<6;i++)g.step();
+  assert.equal(c.h,100);
+  assert(target.hp<1000);
+  g.t=4199;
+  g.step();
+  assert.equal(g.winner,a.team);
+});

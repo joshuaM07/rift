@@ -26,7 +26,7 @@ export class Brain {
     const phase = t + (p.id % 100) * 71;
     const zig = Math.sin(phase / 11) > 0 ? 1 : -1;
     const nearest = g.ps
-      .filter((o) => o !== p && o.online && !o.dead && !o.safe)
+      .filter((o) => o !== p && (p.team < 0 || o.team !== p.team) && o.online && !o.dead && !o.safe)
       .map((o) => {
         const distance = range(p, o);
         return {
@@ -69,8 +69,14 @@ export class Brain {
     const threat =
       g.fuses.map((f) => g.shards[f.index]).find((s) => range(s, p) < 145) ||
       g.fields.find((b) => range(p, b) < (b.g === 4 ? 330 : 260));
-    const objective = g.mode === 3 ? beacon(t, g.arena)
-      : g.core?.carrier === p.id ? g.core.exit : g.core;
+    const home = g.bases[p.team], away = g.bases[1-p.team];
+    const squad = home ? g.ps.filter(o=>o.team===p.team && o.bot) : [];
+    const guard = squad.length > 1 && squad[0] === p;
+    const defend = home && (guard || (t-home.hit < 50 && range(p,home)<850));
+    const siegeGoal = defend ? enemy && range(enemy,home)<600 ? enemy :
+      {x:home.x+Math.sin(phase/50)*160,y:home.y-45} : away;
+    const objective = siegeGoal || (g.mode === 3 ? beacon(t, g.arena)
+      : g.core?.carrier === p.id ? g.core.exit : g.core);
     // Patrol locally when no opponents are nearby.
     const patrol = Math.sin(phase / 85) > 0 ? 1 : -1;
     const goal = objective || pickup || enemy || {
@@ -192,6 +198,8 @@ export class Brain {
       (!blocked || (explosive && wall > 100)) &&
       (!explosive || r > 95) &&
       phase % 48 < [8, 16, 28][level];
+    const assault = away && !defend && !blink && !swap && range(p,away)<440 &&
+      g.l.visible(p,away) && (!enemy || r>160);
     this.intent = {
       n: t,
       dash:
@@ -201,8 +209,8 @@ export class Brain {
       d: clamp((dx - p.v * 3) / 55),
       j: thrust,
       dive: !thrust && dy > 72 && p.y < H - 320,
-      a: blink ? Math.atan2(dy, dx) : aim,
-      f: fire,
+      a: assault ? Math.atan2(away.y-p.y,away.x-p.x) : blink ? Math.atan2(dy, dx) : aim,
+      f: assault ? phase % 36 < 22 && !p.safe : fire,
       q: power,
       e: swap,
     };

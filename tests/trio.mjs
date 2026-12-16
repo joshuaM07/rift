@@ -55,6 +55,11 @@ await wait(Number(process.env.FIGHT_MS || 3500));
 clearInterval(pump);
 assert.equal(peers[2].pilot, c.pilot);
 assert(b.bytes < a.bytes * 0.8);
+if (process.env.MODE === "5") {
+  assert.equal(b.state.bases.length,2);
+  assert.equal(b.state.ps.filter(p=>p.team===0).length,3);
+  assert.equal(b.state.ps.filter(p=>p.team===1).length,3);
+}
 if (process.env.MODE === "4") assert(b.state.mode === 4 && b.state.core?.exit);
 assert.equal(b.state.ps.filter(p=>p.bot).length, 3);
 assert.equal(b.state.ps.filter(p=>p.online).length, 6);
