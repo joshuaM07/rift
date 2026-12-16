@@ -1,3 +1,5 @@
+import { orbit, discharges } from "./orbit.ts";
+import { sectorName, doors, crystals, lifts } from "./station.ts";
 import { shards, beacon, radius, capture } from "./rush.ts";
 import { glow, lamp, fracture, fragments, resetChips } from "./impact.ts";
 import {
@@ -115,6 +117,8 @@ for (const name of [
   "low",
   "zoom",
   "power",
+  "soloarena",
+  "roomarena",
   "solomode",
   "solobots",
   "soloai",
@@ -135,15 +139,19 @@ for (const name of [
   );
 }
 function modeHelp() {
-  el("modehelp").textContent = [
-    "First to 15 KOs. Ride updrafts. Blast gold seams for rare gear.",
-    "Faster legendary drops and half power cooldowns.",
-    "Hunt the crown for double points. Hold it for 20s to score.",
-    "Hold the moving rift alone for 4s or land 3 KOs for +1.",
-  ][choice("solomode")];
+  el("modehelp").textContent =
+    choice("soloarena") === 1 && choice("solomode") !== 3
+      ? "Low gravity. Take cover when the coils glow red."
+      : [
+          "First to 15 KOs. Ride updrafts. Blast gold seams for rare gear.",
+          "Faster legendary drops and half power cooldowns.",
+          "Hunt the crown for double points. Hold it for 20s to score.",
+          "Hold the moving rift alone for 4s or land 3 KOs for +1.",
+        ][choice("solomode")];
 }
 modeHelp();
 el("solomode").onchange = modeHelp;
+el("soloarena").onchange = modeHelp;
 (
   el("palette").children[Number(localStorage.rrColor) || 0] as HTMLElement
 )?.click();
@@ -159,7 +167,7 @@ el("create").onclick = async () => {
 };
 el("join").onclick = () => join();
 function send(m: any) {
-  if (ws?.readyState === 1) ws.send(JSON.stringify({ ...m, version: 5 }));
+  if (ws?.readyState === 1) ws.send(JSON.stringify({ ...m, version: 6 }));
 }
 function join() {
   if (ws && ws.readyState < 2) return;
@@ -221,6 +229,7 @@ el("start").onclick = () => {
     send({
       type: "start",
       mode: choice("mode"),
+      arena: choice("roomarena"),
       bots: choice("roombots"),
       difficulty: choice("roomai"),
     });
@@ -239,6 +248,7 @@ function practice() {
   local = new Game();
   local.ps = [player(1, nick.value, color, choice("power"))];
   local.host = 1;
+  local.arena = choice("soloarena");
   local.mode = choice("solomode");
   local.start(choice("solobots"), choice("soloai"));
   receive({ ...local.state(), full: [] });
@@ -285,16 +295,16 @@ function showScore() {
     c.arc(o.x / (W / 640), o.y / (W / 640), r, 0, Math.PI * 2);
     c.fill();
   };
-  for (const [x, y, end] of vents) {
+  for (const [x, y, end] of state.arena ? lifts : vents) {
     c.fillStyle = "#60d9ff";
     c.fillRect(x / 18 - 1, y / 18, 2, (end - y) / 18);
   }
   if (state.mode === 3) {
-    const b = beacon(state.t);
+    const b = beacon(state.t, state.arena);
     dot(b, "#ffe068", 7);
     dot({ x: b.nx, y: b.ny }, "#fff", 4);
   }
-  for (const gate of gates) dot(gate, "#c28bff", 5);
+  for (const gate of state.arena ? doors : gates) dot(gate, "#c28bff", 5);
   for (const v of state.vaults)
     if (v.ready <= state.t && me && dist(me, v) < 700) dot(v, "#ffce54", 4);
   for (const p of state.ps)
@@ -309,7 +319,7 @@ function showScore() {
 }
 function receive(m: any) {
   if (m.full) {
-    land = new Land();
+    land = new Land(m.arena);
     localPrev = undefined;
     fx = [];
     resetChips();
@@ -338,6 +348,7 @@ function receive(m: any) {
   previous = state;
   state = m;
   last = performance.now();
+  canvas.dataset.arena = String(state.arena);
   canvas.dataset.rev = String(land.rev);
   const p = state.ps.find((p) => p.id === id);
   if (!p) return;
@@ -362,6 +373,7 @@ function receive(m: any) {
   if (!menu.hidden) {
     const sorted = ranked(state.ps);
     el("mode").hidden = m.host !== id || !!local;
+    el("roomarena").hidden = el("mode").hidden;
     el("roomopts").hidden = el("mode").hidden;
     const seats = 8 - state.ps.filter((p) => !p.bot).length;
     const bots = document.querySelector<HTMLSelectElement>("#roombots")!;
@@ -453,7 +465,7 @@ function updateAccess() {
       !b.owner &&
       b.ready <= state.t,
   );
-  const gate = gates.some((b) => dist(b, me!) < 76);
+  const gate = (state.arena ? doors : gates).some((b) => dist(b, me!) < 76);
   const drop = state.drops.find(
     (d) => d.g !== 6 && !d.wait && dist(d, me!) < 85 && land.visible(me!, d),
   );
@@ -513,7 +525,7 @@ function landmarks(t: number) {
     );
     ctx.restore();
   }
-  for (const b of gates) {
+  for (const b of state.arena ? doors : gates) {
     if (Math.abs(b.x - cx) > 1000 || Math.abs(b.y - cy) > 580) continue;
     ctx.save();
     ctx.translate(b.x, b.y);
@@ -533,7 +545,7 @@ function landmarks(t: number) {
   }
 }
 function hazards(t: number, w: number, h: number) {
-  for (const [i, s] of shards.entries()) {
+  for (const [i, s] of (state.arena ? crystals : shards).entries()) {
     if (Math.abs(s.x - cx) > w / 2 + 70 || Math.abs(s.y - cy) > h / 2 + 70)
       continue;
     const fuse = state.fuses.find((f) => f.index === i);
@@ -576,7 +588,7 @@ function hazards(t: number, w: number, h: number) {
     ctx.restore();
   }
   if (state.mode !== 3) return;
-  const b = beacon(state.t),
+  const b = beacon(state.t, state.arena),
     col =
       state.control < 0
         ? "#ff655d"
@@ -605,7 +617,7 @@ function hazards(t: number, w: number, h: number) {
   ctx.restore();
 }
 function rushHud(w: number, h: number) {
-  const b = beacon(state.t),
+  const b = beacon(state.t, state.arena),
     owner = state.ps.find((p) => p.id === state.control);
   const col =
     state.control < 0
@@ -652,7 +664,7 @@ function compass(w: number, h: number) {
     for (const p of state.ps)
       if (p.online && !p.dead && p !== me && p.id !== id)
         dot(p, "#ff677d", 2.8);
-  if (state.mode === 3) dot(beacon(state.t), "#ffe068", 5);
+  if (state.mode === 3) dot(beacon(state.t, state.arena), "#ffe068", 5);
   const crown = state.ps.find((p) => p.id === state.crown);
   if (crown) dot(crown, "#ffd03b", 5);
   if (!me.dead && (pulse < 26 || crown)) {
@@ -697,7 +709,7 @@ function compass(w: number, h: number) {
   }
   dot(me, "#76ffeb", 3.5);
   label(
-    zone(me.x, me.y) + "  ◆ " + me.gems,
+    (state.arena ? sectorName : zone)(me.x, me.y) + "  ◆ " + me.gems,
     x + mw / 2,
     y + mw * 0.4 + 14,
     mw < 130 ? 9 : 11,
@@ -906,7 +918,7 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
     sound("kill");
   }
   if (kind === "shift") {
-    say("Rift moved  •  " + zone(x, y));
+    say("Rift moved  •  " + (state.arena ? sectorName : zone)(x, y));
     sound("ready");
   }
   if (kind === "hold") {
@@ -937,6 +949,7 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
   if (kind === "collapse" && nearby) say("CAVE-IN • GET OUT!");
   if (kind === "alarm" && nearby)
     say(z === 4 ? "☢ NUKE • MOVE!" : "WORLD EATER");
+  if (kind === "pulse" && nearby) sound("boom", 80, (x - cx) / 740);
   if (kind === "fire") recoil.set(name, performance.now());
   if (kind === "boom" && nearby) {
     kick = z > 100 ? 14 : 7;
@@ -1300,7 +1313,15 @@ function frame(t: number) {
   // Keep the pilot outside the top HUD even at maximum thrust.
   cy = Math.min(cy, pose.y + (h / 2 - Math.min(166, h * 0.4)) / scale);
   ctx.resetTransform();
-  backdrop(ctx, cx, cy, w, h, el("still").checked ? 0 : t, el("low").checked);
+  (state.arena ? orbit : backdrop)(
+    ctx,
+    cx,
+    cy,
+    w,
+    h,
+    el("still").checked ? 0 : t,
+    el("low").checked,
+  );
   kick *= 0.86;
   flash *= 0.84;
   const jitter = el("still").checked || !el("shake").checked ? 0 : kick;
@@ -1358,6 +1379,16 @@ function frame(t: number) {
     else resetChips();
   } else resetChips();
   hazards(el("still").checked ? 0 : t, w / scale, h / scale);
+  if (state.arena)
+    discharges(
+      ctx,
+      cx,
+      cy,
+      w / scale,
+      h / scale,
+      el("still").checked ? 0 : t,
+      state.t,
+    );
   landmarks(t);
   for (const b of state.fields) {
     const black = b.g === 5,
@@ -1621,7 +1652,7 @@ function frame(t: number) {
     return true;
   });
   ctx.resetTransform();
-  if (!el("low").checked)
+  if (!state.arena && !el("low").checked)
     foreground(ctx, cx, cy, w, h, el("still").checked ? 0 : t);
   if (!el("dim").checked && flash > 0.01) {
     ctx.globalAlpha = flash;

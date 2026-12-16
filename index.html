@@ -621,7 +621,7 @@
         grid-column: 2;
         grid-row: 3;
       }
-      #home #solomode {
+      #home #arenaopts {
         grid-column: 2;
         grid-row: 2;
       }
@@ -733,12 +733,17 @@
           <option>Reversal · reflect shots, block sniper</option>
           <option>Overdrive · unlimited thrust burst</option></select
         ><small id="botlabel">02　Solo match</small>
-        <select id="solomode" aria-label="Solo mode">
-          <option>Classic Riot</option>
-          <option selected>Total Mayhem</option>
-          <option>Crown Chase</option>
-          <option>Rift Rush</option>
-        </select>
+        <div id="arenaopts">
+          <select id="soloarena" aria-label="Solo map">
+            <option>Frontier</option>
+            <option>Eclipse Station</option></select
+          ><select id="solomode" aria-label="Solo mode">
+            <option>Classic Riot</option>
+            <option selected>Total Mayhem</option>
+            <option>Crown Chase</option>
+            <option>Rift Rush</option>
+          </select>
+        </div>
         <p id="modehelp"></p>
         <div id="soloopts">
           <select aria-label="Bot count" id="solobots">
@@ -789,7 +794,10 @@
             <option>Brutal</option>
           </select>
         </div>
-        <select id="mode">
+        <select id="roomarena" aria-label="Room map">
+          <option>Frontier</option>
+          <option>Eclipse Station</option></select
+        ><select id="mode">
           <option>Classic Riot</option>
           <option>Total Mayhem</option>
           <option>Crown Chase</option>

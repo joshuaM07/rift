@@ -1,3 +1,4 @@
+import { station } from "./station.ts";
 export const W = 11520,
   H = 4608;
 export type Place = { x: number; y: number };
@@ -58,8 +59,9 @@ export function zone(x: number, y: number) {
             ? "ORRERY"
             : "FROSTFALL";
 }
-let template: Uint8Array | undefined;
-export function build(cells: Uint8Array) {
+const templates: Uint8Array[] = [];
+export function build(cells: Uint8Array, arena = 0) {
+  const template = templates[arena];
   if (template) {
     cells.set(template);
     return;
@@ -96,6 +98,11 @@ export function build(cells: Uint8Array) {
   }
   const cut = (r: number, ...p: number[]) => path(0, r, ...p);
   const ridge = (r: number, ...p: number[]) => path(1, r, ...p);
+  if (arena) {
+    station(box, oval, ridge, cut);
+    templates[arena] = cells.slice();
+    return;
+  }
   // Bedrock and winding galleries. Cut the lower loop before placing its cover.
   for (let x = 0; x < W; x += 4) {
     const y =
@@ -271,7 +278,7 @@ export function build(cells: Uint8Array) {
   cut(65, 4250, 3000, 4400, 3000);
   cut(68, 9780, 2510, 10060, 2510);
   for (const { x, y } of geodes) oval(x, y, 96, 78, 0);
-  template = cells.slice();
+  templates[arena] = cells.slice();
 }
 export const geodes = [
   { x: 1730, y: 3180 },

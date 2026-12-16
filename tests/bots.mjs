@@ -11,7 +11,7 @@ const clients = [0, 1].map((c) => {
   w.frames = new Map();
   w.on("open", () =>
     w.send(
-      JSON.stringify({ type: "join", version: 5, name: "Pilot", power: 0, c }),
+      JSON.stringify({ type: "join", version: 6, name: "Pilot", power: 0, c }),
     ),
   );
   w.on("message", (data) => {
@@ -22,6 +22,7 @@ const clients = [0, 1].map((c) => {
       w.frames.set(m.t, {
         ps: m.ps,
         mode: m.mode,
+        arena: m.arena,
         control: m.control,
         held: m.held,
         spent: m.spent,
@@ -36,9 +37,10 @@ clients
   .find((w) => w.host === w.pilot)
   .send(
     JSON.stringify({
-      version: 5,
+      version: 6,
       type: "start",
       mode: 3,
+      arena: 1,
       bots: 7,
       difficulty: 1,
     }),
@@ -50,6 +52,7 @@ assert(frames.length > 15);
 for (const t of frames) {
   const { ps, mode } = a.frames.get(t);
   assert.equal(mode, 3);
+  assert.equal(a.frames.get(t).arena, 1);
   assert.deepEqual(a.frames.get(t), b.frames.get(t));
   assert.equal(ps.filter((p) => p.bot).length, 6);
 }

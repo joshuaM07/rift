@@ -1,3 +1,14 @@
+import {
+  pads,
+  lifts,
+  doors,
+  coils,
+  phase,
+  crystals,
+  supplies,
+  locks,
+} from "./station.ts";
+import { stationContact } from "./rush.ts";
 import { points } from "./league.ts";
 import {
   shards,
@@ -103,8 +114,10 @@ export type Edit = [number, number, number, number];
 export class Land {
   cells = new Uint8Array((W * H) / 16);
   rev = 0;
-  constructor() {
-    build(this.cells);
+  arena: number;
+  constructor(arena = 0) {
+    this.arena = arena;
+    build(this.cells, arena);
   }
   solid(x: number, y: number) {
     return (
@@ -162,7 +175,7 @@ export function move(p: Pilot, i: Input, l: Land) {
   }
   const fast = p.power === 2 && p.buff > 0;
   const floor = !l.clear(p.x, p.y + 2);
-  const ice = floor && p.x > 9250 && p.y < 1700;
+  const ice = !l.arena && floor && p.x > 9250 && p.y < 1700;
   p.jet = i.j && (fast || p.fuel >= 2);
   p.fuel = fast
     ? 100
@@ -176,8 +189,15 @@ export function move(p: Pilot, i: Input, l: Land) {
       i.d * (ice ? 2.3 : floor ? 6.3 : 3.1) * (fast ? 1.65 : 1),
     26,
   );
-  p.w = clamp(p.jet ? (floor ? -14 : p.w - (fast ? 4 : 2)) : p.w + 1.55, 19);
-  for (const [x, top, bottom] of vents)
+  p.w = clamp(
+    p.jet
+      ? floor
+        ? -14
+        : p.w - (fast ? 4 : 2)
+      : p.w + (l.arena ? 0.88 : 1.55),
+    19,
+  );
+  for (const [x, top, bottom] of l.arena ? lifts : vents)
     if (!i.dive && Math.abs(p.x - x) < 76 && p.y > top && p.y < bottom) {
       p.w = Math.max(-29, p.w - 5);
       p.fuel = Math.min(100, p.fuel + 3);
@@ -209,6 +229,17 @@ export function move(p: Pilot, i: Input, l: Land) {
 }
 type Field = Point & { g: number; id: number; left: number };
 export class Game {
+  arena = 0;
+  get shards() {
+    return this.arena ? crystals : shards;
+  }
+  get gates() {
+    return this.arena ? doors : gates;
+  }
+  get contact() {
+    return this.arena ? stationContact : contact;
+  }
+
   fields: Field[] = [];
   fuses: Fuse[] = [];
   spent: number[] = [];
@@ -218,12 +249,12 @@ export class Game {
     if (index === undefined || this.spent.includes(index)) return false;
     this.spent.push(index);
     this.fuses.push({ index, id, left: delay });
-    const { x, y } = shards[index];
+    const { x, y } = this.shards[index];
     this.events.push(["fuse", x, y, index, id]);
     return true;
   }
   updateRush() {
-    const b = beacon(this.t);
+    const b = beacon(this.t, this.arena);
     if (this.t % period === 0) {
       this.control = this.held = 0;
       this.events.push(["shift", b.x, b.y]);
@@ -285,7 +316,7 @@ export class Game {
     const v = this.vaults.find(
       (b) => dist(b, p) < 90 && this.l.visible(p, b) && b.ready <= this.t,
     );
-    if (key === 0 && !v && !gates.some((o) => dist(o, p) < 76)) {
+    if (key === 0 && !v && !this.gates.some((o) => dist(o, p) < 76)) {
       const drop = this.drops.find(
         (d) => d.g !== 6 && !d.wait && dist(d, p) < 85 && this.l.visible(p, d),
       );
@@ -293,9 +324,9 @@ export class Game {
       return;
     }
     if (!v) {
-      const n = gates.findIndex((b) => dist(b, p) < 76);
+      const n = this.gates.findIndex((b) => dist(b, p) < 76);
       if (key === 0 && n >= 0 && p.gems && p.gateCd <= this.t) {
-        const end = gates[n ^ 1];
+        const end = this.gates[n ^ 1];
         if (!this.l.clear(end.x, end.y)) return;
         p.gateCd = this.t + 35;
         p.gems--;
@@ -364,7 +395,10 @@ export class Game {
   host = 0;
   inputs = new Map<number, Input>();
   spawn(p: Pilot) {
-    const points = spawnPads.map(([x, y]) => ({ x, y: y - 21 }));
+    const points = (this.arena ? pads : spawnPads).map(([x, y]) => ({
+      x,
+      y: y - 21,
+    }));
     let safe = points.filter(
       (b) => this.l.clear(b.x, b.y) && this.l.solid(b.x, b.y + 22),
     );
@@ -373,7 +407,7 @@ export class Game {
     // Prefer a flank about three seconds out, with a steep penalty for spawn camping.
     const score = (b: Point) => {
       if (this.mode === 3) {
-        const d = dist(b, beacon(this.t));
+        const d = dist(b, beacon(this.t, this.arena));
         return (
           -Math.abs(d - 720) - (live.some((o) => dist(b, o) < 470) ? 4500 : 0)
         );
@@ -418,7 +452,7 @@ export class Game {
       this.ps.push(bot);
       this.brains.set(bot.id, new Brain());
     }
-    this.l = new Land();
+    this.l = new Land(this.arena);
     this.edits = [];
     this.shots = [];
     this.control = this.held = 0;
@@ -428,8 +462,8 @@ export class Game {
     this.phase = 1;
     this.t = 0;
     this.fields = [];
-    this.drops = loot();
-    this.vaults = vaults();
+    this.drops = this.arena ? supplies() : loot();
+    this.vaults = this.arena ? locks() : vaults();
     for (const p of this.ps)
       Object.assign(p, {
         x: 0,
@@ -512,8 +546,8 @@ export class Game {
     this.l.apply(op);
     this.edits.push(op);
     this.events.push(["boom", s.x, s.y, r]);
-    for (let i = 0; i < shards.length; i++)
-      if (dist(shards[i], s) < r + 16) this.ignite(i, s.id, 6);
+    for (let i = 0; i < this.shards.length; i++)
+      if (dist(this.shards[i], s) < r + 16) this.ignite(i, s.id, 6);
     for (const p of this.ps) {
       let d = dist(p, s),
         f = Math.max(0, 1 - d / (r * 1.45));
@@ -530,10 +564,24 @@ export class Game {
   step() {
     if (this.phase !== 1) return;
     this.t++;
+    if (this.arena)
+      for (const [i, [x, y]] of coils.entries()) {
+        const tick = phase(this.t, i);
+        if (tick === 144) this.events.push(["fuse", x, y, 0]);
+        if (tick === 0) {
+          this.events.push(["pulse", x, y, 0]);
+          for (const p of this.ps) {
+            const r = Math.hypot(p.x - x, p.y - y);
+            if (p.online && !p.dead && r <= 205 && this.l.visible({ x, y }, p))
+              this.hurt(p, -1, 38, Math.sign(p.x - x || 1) * 33, -27);
+          }
+        }
+      }
     const due = this.fuses.filter((f) => --f.left === 0);
     if (due.length) {
       this.fuses = this.fuses.filter((f) => f.left > 0);
-      for (const f of due) this.blast({ ...shards[f.index], id: f.id, g: 1 });
+      for (const f of due)
+        this.blast({ ...this.shards[f.index], id: f.id, g: 1 });
     }
     if (this.mode === 2) {
       const live = this.ps.filter((o) => o.online && !o.dead);
@@ -643,7 +691,7 @@ export class Game {
             x += 3 * v;
             y += 3 * w;
             if (this.l.solid(x, y) || x < 0 || x >= W || y < 0 || y >= H) break;
-            if (this.ignite(contact(x, y), p.id)) break;
+            if (this.ignite(this.contact(x, y), p.id)) break;
             const target = this.ps.find(
               (o) =>
                 o !== p &&
@@ -692,7 +740,7 @@ export class Game {
           !wall &&
           s.g !== 1 &&
           s.g < 4 &&
-          this.ignite(contact(s.x, s.y), s.id)
+          this.ignite(this.contact(s.x, s.y), s.id)
         )
           return false;
         const p = wall
@@ -753,6 +801,7 @@ export class Game {
       phase: this.phase,
       host: this.host,
       mode: this.mode,
+      arena: this.arena,
       rev: this.l.rev,
     };
   }

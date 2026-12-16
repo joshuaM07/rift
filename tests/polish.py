@@ -18,6 +18,7 @@ with sync_playwright() as pw:
  p.wait_for_timeout(500)
  p.keyboard.up('w')
  p.keyboard.up('d')
+ assert p.locator('canvas').first.get_attribute('data-arena')=='0'
  p.keyboard.down('Tab')
  assert p.locator('#board tr').count()==9
  assert p.locator('#board canvas').is_visible()
@@ -37,15 +38,17 @@ with sync_playwright() as pw:
  p.click('#create')
  p.wait_for_selector('#start')
  p.select_option('#mode',index=2)
+ p.select_option('#roomarena',index=1)
  p.select_option('#roombots',index=2)
  p.click('#start')
  p.wait_for_selector("main",state="hidden")
  p.keyboard.press('e')
  p.wait_for_timeout(220)
- p.mouse.click(150,520,delay=160)
+ p.mouse.click(320,520,delay=160)
  p.wait_for_function("document.querySelector('canvas').dataset.rev>0")
  p.reload()
  p.wait_for_function("document.querySelector('canvas').dataset.rev>0")
+ assert p.locator('canvas').first.get_attribute('data-arena')=='1'
  p.keyboard.down('Tab')
  assert p.locator('#board tr').count()==4
  assert not errors,errors

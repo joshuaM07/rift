@@ -17,12 +17,14 @@ with sync_playwright() as pw:
         p.screenshot(path=f"/tmp/profile{mobile}.png")
         p.keyboard.press("Escape")
         p.select_option("#solomode",index=3)
+        p.select_option("#soloarena",index=1)
         p.select_option("#solobots",index=4)
         p.click("#solo")
         p.wait_for_timeout(400)
         p.keyboard.down("d")
         p.keyboard.down("w")
         p.wait_for_timeout(1300)
+        assert p.locator("canvas").first.get_attribute("data-arena")=="1"
         p.screenshot(path=f"/tmp/rush{mobile}.png")
         assert not errors,errors
         p.close()

@@ -341,3 +341,74 @@ test("Career preserves existing records, caps top runs and rewards Rush captures
     delete globalThis.localStorage;
   }
 });
+
+import * as station from "../station.ts";
+import { stationContact } from "../rush.ts";
+test("Station geometry, objectives and collision indexes stay isolated on rematch", () => {
+  const g = match();
+  const frontier = new Land();
+  g.arena = 1;
+  g.start();
+  const l = g.l;
+  assert.equal(g.state().arena, 1);
+  assert(!l.solid(146, 420) && frontier.solid(146, 420));
+  for (const [x, y] of station.pads)
+    assert(l.clear(x, y - 21) && l.solid(x, y));
+  for (const [i, s] of station.crystals.entries())
+    assert.equal(stationContact(s.x, s.y), i);
+  for (const [x, y] of [...station.stops, ...station.coils])
+    assert(l.clear(x, y));
+  for (const p of [...station.crystals, ...g.drops, ...g.vaults, ...g.gates])
+    assert(l.clear(p.x, p.y));
+  for (const [x, a, b] of station.lifts)
+    for (let y = a; y <= b; y += 8) assert(l.clear(x, y));
+  const a = g.ps[0];
+  Object.assign(a, station.doors[0], { gems: 1 });
+  g.interact(a.id, 0);
+  assert.equal(a.x, station.doors[1].x);
+  g.blast({ x: 320, y: 932, id: a.id, g: 1 });
+  const replica = new Land(g.state().arena);
+  for (const op of g.edits) replica.apply(op);
+  assert.deepEqual(l.cells, replica.cells);
+  g.arena = 0;
+  g.start();
+  assert.deepEqual(g.l.cells, frontier.cells);
+  assert(new Land(1).solid(320, 932));
+});
+test("Station pulse knocks back exposed pilots, respects cover and has a warning", () => {
+  const g = match();
+  g.arena = 1;
+  g.start();
+  const [a, b] = g.ps;
+  const [x, y] = station.coils[0];
+  g.t = 143;
+  g.step();
+  assert(g.events.some((e) => e[0] === "fuse" && e[1] === x));
+  Object.assign(a, { x: x + 80, y, safe: 0 });
+  Object.assign(b, { x: x - 80, y, safe: 0 });
+  for (let k = -25; k <= 25; k += 4)
+    g.l.cells[((y + k) >> 2) * (W / 4) + ((x - 40) >> 2)] = 1;
+  g.t = 179;
+  g.step();
+  assert.equal(a.h, 62);
+  assert(a.v > 0 && a.w < 0);
+  assert.equal(b.h, 100);
+});
+test("Low gravity and three sealed caches use the station map", () => {
+  const a = player(1, "A", 0, 0),
+    b = player(2, "B", 0, 0);
+  Object.assign(a, { x: 300, y: 200 });
+  Object.assign(b, { x: 300, y: 200 });
+  const l = new Land(1);
+  move(a, idle, l);
+  move(b, idle, new Land());
+  assert(a.w > 0 && a.w < b.w);
+  for (const { x, y } of station.caches) {
+    const side = x > 9000 ? 1 : -1;
+    const from = { x: x + side * 176, y };
+    assert(l.clear(from.x, y));
+    assert(!l.visible(from, { x, y }));
+    l.apply([l.rev + 1, x + side * 140, y, 94]);
+    for (let k = 0; k < 176; k += 4) assert(l.clear(x + side * k, y));
+  }
+});

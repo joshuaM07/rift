@@ -4,6 +4,10 @@
 
 [Rift Rush and Pilot Career screenshots](docs/rush.webp)
 
+**Eclipse Station** is the second arena. Select it next to the mode in solo play or in the host controls before launching a room. All four modes support both maps. Fly through the breached reactor, dive against the four lifts or take the lower freight route. Gravity is lighter here. Nine coils flash red for 1.8 seconds before a pulse deals 38 damage and knocks exposed pilots back. Leave the warning circle or put intact terrain between yourself and the coil.
+
+[Explore Eclipse Station](docs/eclipse.webp)
+
 **Rift Rush** moves the scoring zone every 21 seconds. Hold it alone with a clear line to the center for four seconds to earn a point. Rivals can interrupt a hold by stepping inside. Three KOs earn one extra point. The first pilot to 15 wins, or the highest score at 3:30. On the tactical map, gold marks the current zone and white marks the next one.
 
 **Volatile crystals** flash when hit. Get clear before the chain reaches you. Credit follows the pilot who started the reaction. The little red arrow appears on radar pulses for the nearest rival off screen. A gold arrow tracks the crown holder.

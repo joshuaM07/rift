@@ -71,7 +71,7 @@ export class Room {
       } catch {
         return ws.close(4001, "Bad JSON");
       }
-      if (!m || m.version !== 5) return ws.close(4001, "Update required");
+      if (!m || m.version !== 6) return ws.close(4001, "Update required");
       if (!id) {
         if (
           m.type !== "join" ||
@@ -110,6 +110,7 @@ export class Room {
       }
       if (this.peers.get(id) !== ws) return;
       if (m.type === "start" && id === g.host && g.phase !== 1) {
+        g.arena = m.arena === 1 ? 1 : 0;
         g.mode = [1, 2, 3].includes(m.mode) ? m.mode : 0;
         g.start(m.bots, m.difficulty);
         for (const w of this.peers.values()) this.sync(w);

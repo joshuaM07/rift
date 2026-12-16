@@ -1,3 +1,5 @@
+import { stationSteel, reactor } from "./orbit.ts";
+import { caches, lifts } from "./station.ts";
 import { vista } from "./vista.ts";
 import { Land, W, H } from "./game.ts";
 import { vents, geodes } from "./world.ts";
@@ -14,7 +16,7 @@ const jungle = image("sky"),
   cave = image("depths");
 const noise = (i: number) => Math.abs(Math.sin(i * 54.12) * 2643) % 1;
 const mix = (n: number) => Math.max(0, Math.min(1, n));
-const base = new Land();
+let base = new Land();
 const size = 512;
 const chunks = new Map<number, HTMLCanvasElement>();
 const radar = document.createElement("canvas");
@@ -23,7 +25,10 @@ radar.height = 128;
 const map = radar.getContext("2d")!;
 export function invalidate(l: Land, op?: number[]) {
   const [, x, y, r] = op || [0, W / 2, H / 2, W / 2 + 100];
-  if (!op) chunks.clear();
+  if (!op) {
+    chunks.clear();
+    if (base.arena !== l.arena) base = new Land(l.arena);
+  }
   for (const k of chunks.keys()) {
     const a = (k % 32) * size,
       b = (k >> 5) * size;
@@ -120,7 +125,8 @@ function tile(l: Land, tx: number, ty: number) {
       y = end - 4;
     }
   c.globalCompositeOperation = "source-atop";
-  if (rock.naturalWidth) {
+  if (l.arena) stationSteel(c, left, top);
+  else if (rock.naturalWidth) {
     const idx = [0, 1, 2, 3, 1][biome(left + 256, top + 256)];
     c.save();
     c.globalAlpha = 0.9;
@@ -145,7 +151,7 @@ function tile(l: Land, tx: number, ty: number) {
   const bridge =
     left < 5400 && left + size > 3700 && top < 905 && top + size > 850;
   const temple = left < 7000 && left + size > 5540 && top < 1480;
-  if (timber || bridge || temple) {
+  if (!l.arena && (timber || bridge || temple)) {
     c.beginPath();
     if (timber) c.rect(2100, 190, 1450, 1030);
     if (bridge) c.rect(3790, 852, 1580, 44);
@@ -211,91 +217,94 @@ function tile(l: Land, tx: number, ty: number) {
       }
     }
   for (const [x, y, b] of edges) {
-    const pal = palettes[b];
+    const pal = palettes[l.arena ? 2 : b];
     c.fillStyle = pal[2] + "af";
     c.fillRect(x, y, 4, 14);
     c.fillStyle = pal[0];
     c.fillRect(x, y, 4, 3);
   }
   c.globalCompositeOperation = "source-over";
-  for (let x = left; x < left + size; x += 4)
-    for (let y = top - 64; y < top + size; y += 4) {
-      if (!l.solid(x, y) || l.solid(x, y + 4)) continue;
-      const n = noise(x + y),
-        b = biome(x, y);
-      if (n < 0.84) continue;
-      if (b === 0) {
-        c.fillStyle = "#19453b";
-        c.fillRect(x, y, 2, 24 + n * 31);
-        for (let i = 1; i < 7; i++)
+  if (!l.arena) {
+    for (let x = left; x < left + size; x += 4)
+      for (let y = top - 64; y < top + size; y += 4) {
+        if (!l.solid(x, y) || l.solid(x, y + 4)) continue;
+        const n = noise(x + y),
+          b = biome(x, y);
+        if (n < 0.84) continue;
+        if (b === 0) {
+          c.fillStyle = "#19453b";
+          c.fillRect(x, y, 2, 24 + n * 31);
+          for (let i = 1; i < 7; i++)
+            poly(
+              c,
+              i % 2 ? "#388554" : "#18624b",
+              x,
+              y + i * 7,
+              x + (i % 2 ? 8 : -7),
+              y + i * 7 - 3,
+              x,
+              y + i * 7 + 10,
+            );
+        } else if (b === 2 || b === 3) {
           poly(
             c,
-            i % 2 ? "#388554" : "#18624b",
-            x,
-            y + i * 7,
-            x + (i % 2 ? 8 : -7),
-            y + i * 7 - 3,
-            x,
-            y + i * 7 + 10,
+            "#2f628c",
+            x - 5,
+            y - 3,
+            x + 3,
+            y + 6 + noise(y - x) * 38,
+            x + 9,
+            y - 2,
           );
+          poly(
+            c,
+            "#7dfaffbb",
+            x - 5,
+            y,
+            x + 3,
+            y + 6 + noise(y - x) * 38,
+            x,
+            y + 1,
+          );
+        }
+      }
+    for (const [x, y, b] of edges) {
+      const pal = palettes[b],
+        n = noise(x + y * 31);
+      if (base.solid(x, y - 4)) {
+        poly(c, "#ff6934", x, y, x + 6, y, x + 2, y + 6 + n * 11);
+        continue;
+      }
+      if (b === 0) {
+        for (let k = 0; k < 2; k++) {
+          c.beginPath();
+          c.fillStyle = pal[2 - k];
+          c.ellipse(
+            x,
+            y + 11 - k * 6,
+            5,
+            6 + noise(x + k) * 9,
+            n * 1.6 - 0.8,
+            0,
+            7,
+          );
+          c.fill();
+        }
+        if (n > 0.92) {
+          c.fillStyle = "#ff7397";
+          c.beginPath();
+          c.arc(x, y - 7, 3, 0, 7);
+          c.fill();
+        }
       } else if (b === 2 || b === 3) {
-        poly(
-          c,
-          "#2f628c",
-          x - 5,
-          y - 3,
-          x + 3,
-          y + 6 + noise(y - x) * 38,
-          x + 9,
-          y - 2,
-        );
-        poly(
-          c,
-          "#7dfaffbb",
-          x - 5,
-          y,
-          x + 3,
-          y + 6 + noise(y - x) * 38,
-          x,
-          y + 1,
-        );
-      }
+        if (n > 0.77) {
+          const h = 6 + n * n * (b === 3 ? 29 : 12);
+          poly(c, pal[1], x - 5, y + 6, x + 2, y - h, x + 8, y + 7);
+          poly(c, pal[0], x - 5, y + 6, x + 2, y - h, x, y + 5);
+        }
+      } else if (n > 0.74)
+        poly(c, pal[1], x - 5, y + 8, x, y - 5, x + 10, y + 5);
     }
-  for (const [x, y, b] of edges) {
-    const pal = palettes[b],
-      n = noise(x + y * 31);
-    if (base.solid(x, y - 4)) {
-      poly(c, "#ff6934", x, y, x + 6, y, x + 2, y + 6 + n * 11);
-      continue;
-    }
-    if (b === 0) {
-      for (let k = 0; k < 2; k++) {
-        c.beginPath();
-        c.fillStyle = pal[2 - k];
-        c.ellipse(
-          x,
-          y + 11 - k * 6,
-          5,
-          6 + noise(x + k) * 9,
-          n * 1.6 - 0.8,
-          0,
-          7,
-        );
-        c.fill();
-      }
-      if (n > 0.92) {
-        c.fillStyle = "#ff7397";
-        c.beginPath();
-        c.arc(x, y - 7, 3, 0, 7);
-        c.fill();
-      }
-    } else if (b === 2 || b === 3) {
-      if (n > 0.77) {
-        const h = 6 + n * n * (b === 3 ? 29 : 12);
-        poly(c, pal[1], x - 5, y + 6, x + 2, y - h, x + 8, y + 7);
-        poly(c, pal[0], x - 5, y + 6, x + 2, y - h, x, y + 5);
-      }
-    } else if (n > 0.74) poly(c, pal[1], x - 5, y + 8, x, y - 5, x + 10, y + 5);
   }
   if (chunks.size >= 28) chunks.delete(chunks.keys().next().value!);
   mesh.set(cv, walls(l, left, top));
@@ -324,7 +333,7 @@ function walls(l: Land, left: number, top: number) {
         } else if (start >= 0) {
           const u = x + Math.max(0, nx) * 4,
             v = y + Math.max(0, ny) * 4;
-          const pal = palettes[biome(u, v)];
+          const pal = palettes[l.arena ? 3 : biome(u, v)];
           faces.push([
             u - (ny ? j - start : 0),
             v - (nx ? j - start : 0),
@@ -373,7 +382,7 @@ function structures(
   h: number,
 ) {
   c.save();
-  for (const [x, top, bottom] of vents) {
+  for (const [x, top, bottom] of base.arena ? lifts : vents) {
     if (Math.abs(x - cx) > w / 2 + 110) continue;
     const glow = c.createLinearGradient(x - 76, 0, x + 76, 0);
     glow.addColorStop(0, "#55ffff00");
@@ -391,6 +400,11 @@ function structures(
       if (k % 6 === 0)
         poly(c, "#e0ffffcc", px - 10, y, px, y - 12, px + 10, y, px, y - 6);
     }
+  }
+  if (base.arena) {
+    c.restore();
+    reactor(c, cx, cy, t, w, h);
+    return;
   }
   // Rear hull rigging, broken suspension cables and temple sun dial
   c.translate(cx * 0.055, cy * 0.055);
@@ -510,7 +524,7 @@ export function terrain(
     }
   c.restore();
   for (const { cv, i, j } of tiles) c.drawImage(cv, i * size, j * size);
-  for (const { x, y } of geodes) {
+  for (const { x, y } of l.arena ? caches : geodes) {
     const lip = x + (x > 9000 ? 120 : -120);
     if (!l.solid(lip, y)) continue;
     c.save();
@@ -529,6 +543,7 @@ export function terrain(
       );
     c.restore();
   }
+  if (l.arena) return;
   // Water curtains fall from surviving ledges and stop at the next floor.
   for (const [x, y] of [
     [390, 700],

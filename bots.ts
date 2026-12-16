@@ -1,4 +1,5 @@
-import { beacon, shards } from "./rush.ts";
+import { coils, phase as coilPhase } from "./station.ts";
+import { beacon } from "./rush.ts";
 import { W, H } from "./world.ts";
 import type { Game, Input, Pilot } from "./game.ts";
 
@@ -58,10 +59,18 @@ export class Brain {
           (!p.ammo || b.g >= 4 || (p.g === 0 && r > 200)),
       )
       .sort((a, b) => b.g - a.g || range(p, a) - range(p, b))[0];
-    const hazard =
-      g.fuses.map((f) => shards[f.index]).find((s) => range(s, p) < 145) ||
+    const hazard = (
+      g.arena
+        ? coils.find(
+            ([x, y], i) =>
+              coilPhase(t, i) >= 144 && Math.hypot(p.x - x, p.y - y) < 240,
+          )
+        : null
+    )?.[0];
+    const threat =
+      g.fuses.map((f) => g.shards[f.index]).find((s) => range(s, p) < 145) ||
       g.fields.find((b) => range(p, b) < (b.g === 4 ? 330 : 260));
-    const objective = g.mode === 3 ? beacon(t) : null;
+    const objective = g.mode === 3 ? beacon(t, g.arena) : null;
     const goal = objective || pickup || enemy || { x: 800, y: 260 };
     let dx = goal.x - p.x,
       dy = goal.y - p.y;
@@ -96,10 +105,10 @@ export class Brain {
       dx = this.route.x - p.x;
       dy = this.route.y - p.y;
     }
-    if (!g.l.clear(p.x + Math.sign(dx) * 26, p.y)) dy = -140;
+    if (dy < 40 && !g.l.clear(p.x + Math.sign(dx) * 26, p.y)) dy = -140;
     if (!g.l.clear(p.x, p.y - 26) && dy < 0) dx = zig * 145;
-    if (hazard) {
-      dx = (p.x < hazard.x ? -1 : 1) * 400;
+    if (hazard !== undefined || threat) {
+      dx = (p.x < (hazard ?? threat!.x) ? -1 : 1) * 400;
       if (p.x < 100 || p.x > W - 100) dx = W / 2 - p.x;
       dy = -160;
     }
@@ -109,8 +118,10 @@ export class Brain {
     }
     const jump =
       p.fuel >= 2 &&
-      ((dy < -28 && p.w > -13) || p.w > 10 || (!grounded && p.y > H - 200));
-    const thrust = jump && (!grounded || p.fuel > 20 || !!hazard);
+      ((dy < -28 && p.w > -13) ||
+        (p.w > 10 && dy < 45) ||
+        (!grounded && p.y > H - 200));
+    const thrust = jump && (!grounded || p.fuel > 20 || !!hazard || !!threat);
     const lead =
       (p.g === 3 ? 0 : Math.min(9, r / (p.g === 1 || p.g >= 4 ? 32 : 76))) *
       [0.24, 0.59, 0.85][level];
@@ -120,7 +131,7 @@ export class Brain {
       enemy &&
       r < 610 &&
       !blocked &&
-      shards.find(
+      g.shards.find(
         (s, i) =>
           range(enemy, s) < 88 &&
           range(p, s) > 210 &&
@@ -157,12 +168,15 @@ export class Brain {
     const blink =
       !p.cd &&
       p.power === 0 &&
-      (!!hazard || (blocked && Math.abs(dx) > 110) || p.y > H - 180);
+      (!!hazard ||
+        !!threat ||
+        (blocked && Math.abs(dx) > 110) ||
+        p.y > H - 180);
     const power =
       !p.cd &&
       (blink ||
         (p.power === 1 && danger) ||
-        (p.power === 2 && (p.fuel < 35 || !!hazard)));
+        (p.power === 2 && (p.fuel < 35 || !!hazard || !!threat)));
     const fire =
       !!enemy &&
       !swap &&
@@ -178,9 +192,10 @@ export class Brain {
       dash:
         level > 0 &&
         !p.dashCd &&
-        (!!hazard || (!blocked && r > 510 && Math.abs(dx) > 300)),
+        (!!hazard || !!threat || (!blocked && r > 510 && Math.abs(dx) > 300)),
       d: clamp((dx - p.v * 3) / 55),
       j: thrust,
+      dive: !thrust && dy > 72 && p.y < H - 320,
       a: blink ? Math.atan2(dy, dx) : aim,
       f: fire,
       q: power,

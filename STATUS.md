@@ -2,6 +2,11 @@
 
 Live at https://rift-riot.joshapps.workers.dev/ on 16 December 2026. The deployed Worker embeds the Vite files because the connector supports module upload. Wrangler config uses separate Static Assets for subsequent CLI deploys. No plan changes.
 
+## Eclipse Station · protocol 6
+
+- Per-room arena selection, low gravity, discharge coils and separate layouts for terrain, crystals, rifts, caches and Rush. All players in a room need the new build.
+- 21 tests cover map isolation, replay, cover, gravity, crystal indexes and cache entrances. Browser checks include offline mobile play, room reload and solo map selection.
+
 ## Rift Rush · protocol 5
 
 - Solo and private room objective play with ten stops, server-owned captures, chain reactions, bot pursuit and directional sound. Local career, medals and selectable jet trails.

@@ -7,7 +7,7 @@ const code = () =>
   crypto.randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase();
 async function enter(key, token) {
   const w = new WS(origin.replace("http", "ws") + "/r/" + key, { origin });
-  w.post = (m) => w.send(JSON.stringify({ ...m, version: 5 }));
+  w.post = (m) => w.send(JSON.stringify({ ...m, version: 6 }));
   w.on("message", (data) => {
     const m = JSON.parse(data);
     if (m.token) w.token = m.token;
