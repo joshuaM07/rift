@@ -189,7 +189,9 @@ function join() {
   const watchdog = setInterval(() => {
     if (socket !== ws || socket.readyState >= 2) return;
     if (socket.readyState === 1 && state.phase !== 1 && baseline) return;
-    if (performance.now() - heard > 8000) {
+    // Connecting and receiving the initial terrain can take longer than a live tick gap.
+    const deadline = socket.readyState === 0 ? 35000 : baseline ? 8000 : 15000;
+    if (performance.now() - heard > deadline) {
       clearInterval(watchdog);
       socket.close(4100, "Retry");
       setTimeout(() => {
@@ -200,7 +202,9 @@ function join() {
       }, 1200);
     }
   }, 1500);
-  ws.onopen = () =>
+  ws.onopen = () => {
+    if (socket !== ws) return;
+    heard = performance.now();
     send({
       type: "join",
       compact: true,
@@ -209,6 +213,7 @@ function join() {
       power: choice("power"),
       token,
     });
+  };
   ws.onmessage = (e) => {
     if (socket !== ws) return;
     heard = performance.now();
