@@ -30,7 +30,11 @@ function model(x: number, y: number, z: number, r: number) {
       top: Math.min(...points.map((p) => p[1])),
       bottom: Math.max(...points.map((p) => p[1])),
       range: 1 + (z + Math.max(...points.map((p) => p[2]))) / 940,
-      points,
+      // Depth is fixed. Only camera translation changes between frames.
+      points: points.map(([x, y, dz]): Vertex => {
+        const k = 940 / (940 + z + dz);
+        return [x * k, y * k, k];
+      }),
       z: points.reduce((s, p) => s + p[2], 0) / points.length,
     });
   }
@@ -211,9 +215,9 @@ export function vista(
       )
         continue;
       c.beginPath();
-      for (const [px, py, pz] of face.points) {
-        const s = f / (f + m.z + pz);
-        c.lineTo((u + px) * s, (v + py) * s);
+      for (let i = 0; i < face.points.length; i++) {
+        const p = face.points[i];
+        c.lineTo(u * p[2] + p[0], v * p[2] + p[1]);
       }
       c.fillStyle = face.ink;
       c.fill();

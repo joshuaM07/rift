@@ -15,6 +15,7 @@ with sync_playwright() as pw:
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(os.getenv("URL", "http://127.0.0.1:8787/"))
+        page.select_option("#soloarena", index=int(os.getenv("ARENA", "0")))
         page.select_option("#solobots", index=7)
         page.click("#solo")
         page.wait_for_timeout(500)

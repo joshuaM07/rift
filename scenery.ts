@@ -89,10 +89,12 @@ function tile(l: Land, tx: number, ty: number) {
     left = tx * size,
     top = ty * size;
   c.translate(-left, -top);
+  let occupied = false;
   const edges: number[][] = [];
   for (let x = left - 24; x < left + size + 24; x += 4)
     for (let y = top - 32; y < top + size + 64; y += 4) {
       if (!l.solid(x, y)) continue;
+      occupied = true;
       const b = biome(x, y),
         pal = palettes[b];
       const edge = !l.solid(x, y - 4);
@@ -125,6 +127,13 @@ function tile(l: Land, tx: number, ty: number) {
       c.fillRect(x, y, 4, end - y);
       y = end - 4;
     }
+  if (chunks.size >= 28) chunks.delete(chunks.keys().next().value!);
+  if (!occupied) {
+    // Cache empty space until a terrain edit invalidates this chunk.
+    cv.width = cv.height = 0;
+    chunks.set(key, cv);
+    return cv;
+  }
   c.globalCompositeOperation = "source-atop";
   if (l.arena) stationSteel(c, left, top);
   else if (rock.naturalWidth) {
@@ -389,7 +398,6 @@ function tile(l: Land, tx: number, ty: number) {
         poly(c, pal[1], x - 5, y + 8, x, y - 5, x + 10, y + 5);
     }
   }
-  if (chunks.size >= 28) chunks.delete(chunks.keys().next().value!);
   mesh.set(cv, walls(l, left, top));
   chunks.set(key, cv);
   return cv;
@@ -628,6 +636,7 @@ export function terrain(
       j++
     ) {
       const cv = tile(l, i, j);
+      if (!cv.width) continue;
       tiles.push({ cv, i, j });
       relief(c, cv, cx, cy, w, h);
     }
@@ -775,17 +784,23 @@ export function backdrop(
   for (let i = 0; i < 5; i++) {
     const px = ((i * 739 + t * 0.018 - x * 0.24 + 5000) % (w + 600)) - 300;
     const py = h * (0.26 + noise(i + 6) * 0.74);
-    c.save();
-    c.translate(px, py);
-    c.scale(1, 0.16);
-    const fog = c.createRadialGradient(0, 0, 0, 0, 0, 280);
-    fog.addColorStop(0, depth > 0.5 ? "#81ebff44" : "#fff7d077");
-    fog.addColorStop(1, "#ffffff00");
-    c.fillStyle = fog;
-    c.fillRect(-280, -280, 560, 560);
-    c.restore();
+    c.drawImage(mist[depth > 0.5 ? 1 : 0], px - 280, py - 45);
   }
 }
+const mist = ["#fff7d077", "#81ebff44"].map((ink) => {
+  const layer = document.createElement("canvas");
+  layer.width = 560;
+  layer.height = 90;
+  const c = layer.getContext("2d")!;
+  c.translate(280, 45);
+  c.scale(1, 0.16);
+  const fog = c.createRadialGradient(0, 0, 0, 0, 0, 280);
+  fog.addColorStop(0, ink);
+  fog.addColorStop(1, "#ffffff00");
+  c.fillStyle = fog;
+  c.fillRect(-280, -280, 560, 560);
+  return layer;
+});
 const shade = document.createElement("canvas");
 shade.width = 0;
 export function foreground(

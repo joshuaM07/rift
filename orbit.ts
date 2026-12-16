@@ -34,38 +34,10 @@ export function orbit(
   const r = Math.max(160, h * 0.54),
     px = w * (0.72 - x / 10700),
     py = h * (0.61 - y / 5360);
-  c.translate(px, py);
-  light(c, 0, 0, r * 1.54, "#54afffbb");
-  c.rotate(-0.23);
-  for (const front of [false, true]) {
-    for (let i = 0; i < 14; i++) {
-      c.lineWidth = r * (i === 2 ? 0.07 : 0.013);
-      c.strokeStyle = i % 3 ? "#f5b6ff58" : "#ffce8c99";
-      c.beginPath();
-      c.ellipse(
-        0,
-        0,
-        r * (1.36 + i * 0.054),
-        r * (0.25 + i * 0.011),
-        0,
-        front ? 0 : Math.PI,
-        front ? Math.PI : tau,
-      );
-      c.stroke();
-    }
-    if (front) break;
-    const g = c.createRadialGradient(r * 0.46, r * 0.44, 0.12 * r, 0, 0, r);
-    g.addColorStop(0, "#100f2c");
-    g.addColorStop(0.68, "#272051");
-    g.addColorStop(0.93, "#5270c5");
-    g.addColorStop(0.99, "#76e5fa");
-    g.addColorStop(1, "#fafaff");
-    c.fillStyle = g;
-    c.beginPath();
-    c.arc(0, 0, r, 0, tau);
-    c.fill();
-  }
-  light(c, -0.69 * r, -0.73 * r, 0.45 * r, "#fff8bfec");
+  // Only the center moves. Bound the backing store on high resolution displays.
+  const radius = Math.min(540, Math.ceil(r));
+  if (radius !== cachedRadius) bakePlanet(radius);
+  c.drawImage(planet, px - r * 2.2, py - r * 1.56, r * 4.4, r * 3.12);
   c.restore();
   if (low) return;
   docks(c, x, y, w, h, t);
@@ -276,4 +248,46 @@ function docks(c: C, x: number, y: number, w: number, h: number, t: number) {
     c.restore();
   }
   c.restore();
+}
+
+
+const planet = document.createElement("canvas");
+let cachedRadius = 0;
+function bakePlanet(r: number) {
+  cachedRadius = r;
+  planet.width = Math.ceil(4.4 * r);
+  planet.height = Math.ceil(3.12 * r);
+  const c = planet.getContext("2d")!;
+  c.translate(planet.width / 2, planet.height / 2);
+  light(c, 0, 0, r * 1.54, "#54afffbb");
+  c.rotate(-0.23);
+  for (const front of [false, true]) {
+    for (let i = 0; i < 14; i++) {
+      c.lineWidth = r * (i === 2 ? 0.07 : 0.013);
+      c.strokeStyle = i % 3 ? "#f5b6ff58" : "#ffce8c99";
+      c.beginPath();
+      c.ellipse(
+        0,
+        0,
+        r * (1.36 + i * 0.054),
+        r * (0.25 + i * 0.011),
+        0,
+        front ? 0 : Math.PI,
+        front ? Math.PI : tau,
+      );
+      c.stroke();
+    }
+    if (front) break;
+    const g = c.createRadialGradient(r * 0.46, r * 0.44, 0.12 * r, 0, 0, r);
+    g.addColorStop(0, "#100f2c");
+    g.addColorStop(0.68, "#272051");
+    g.addColorStop(0.93, "#5270c5");
+    g.addColorStop(0.99, "#76e5fa");
+    g.addColorStop(1, "#fafaff");
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(0, 0, r, 0, tau);
+    c.fill();
+  }
+  light(c, -0.69 * r, -0.73 * r, 0.45 * r, "#fff8bfec");
 }

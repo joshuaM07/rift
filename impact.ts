@@ -98,12 +98,23 @@ export function fragments(c: C, l: Land, dt: number) {
     c.restore();
   }
 }
+// Reuse the light falloff across shots, jet trails and blast radii.
+const lights = new Map<string, HTMLCanvasElement>();
 export function glow(c: C, x: number, y: number, r: number, color: string) {
-  const g = c.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, color);
-  g.addColorStop(1, color.slice(0, 7) + "00");
-  c.fillStyle = g;
-  c.fillRect(x - r, y - r, r * 2, r * 2);
+  let light = lights.get(color);
+  if (!light) {
+    light = document.createElement("canvas");
+    light.width = light.height = 192;
+    const pen = light.getContext("2d")!;
+    const g = pen.createRadialGradient(96, 96, 0, 96, 96, 96);
+    g.addColorStop(0, color);
+    g.addColorStop(1, color.slice(0, 7) + "00");
+    pen.fillStyle = g;
+    pen.fillRect(0, 0, 192, 192);
+    if (lights.size >= 32) lights.delete(lights.keys().next().value!);
+    lights.set(color, light);
+  }
+  c.drawImage(light, x - r, y - r, r * 2, r * 2);
 }
 // Cast against current terrain so new holes pass the beam immediately.
 export function lamp(c: C, l: Land, p: Pilot) {
