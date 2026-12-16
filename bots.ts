@@ -69,7 +69,8 @@ export class Brain {
     const threat =
       g.fuses.map((f) => g.shards[f.index]).find((s) => range(s, p) < 145) ||
       g.fields.find((b) => range(p, b) < (b.g === 4 ? 330 : 260));
-    const objective = g.mode === 3 ? beacon(t, g.arena) : null;
+    const objective = g.mode === 3 ? beacon(t, g.arena)
+      : g.core?.carrier === p.id ? g.core.exit : g.core;
     // Patrol locally when no opponents are nearby.
     const patrol = Math.sin(phase / 85) > 0 ? 1 : -1;
     const goal = objective || pickup || enemy || {

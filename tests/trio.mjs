@@ -34,7 +34,7 @@ function connect(c, token) {
 }
 const peers = [0, 1, 2].map(c => connect(c));
 await wait(1200);
-peers.find(w => w.pilot === w.state?.host).post({type:"start", bots:3});
+peers.find(w => w.pilot === w.state?.host).post({type:"start", bots:3, mode: Number(process.env.MODE || 0)});
 let n = 0;
 function input(w) {
   if (w.readyState === 1)
@@ -55,6 +55,7 @@ await wait(Number(process.env.FIGHT_MS || 3500));
 clearInterval(pump);
 assert.equal(peers[2].pilot, c.pilot);
 assert(b.bytes < a.bytes * 0.8);
+if (process.env.MODE === "4") assert(b.state.mode === 4 && b.state.core?.exit);
 assert.equal(b.state.ps.filter(p=>p.bot).length, 3);
 assert.equal(b.state.ps.filter(p=>p.online).length, 6);
 assert(b.frames.size > 130);

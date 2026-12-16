@@ -392,6 +392,51 @@ export class Game {
   t = 0;
   phase = 0;
   mode = 0;
+  core: { x: number; y: number; exit: Point; carrier: number; until: number } | null = null;
+
+  rollCore(origin: Point) {
+    const sites = (this.arena ? pads : spawnPads)
+      .map(([x, y]) => ({ x, y: y - 42 }))
+      .filter(site => this.l.clear(site.x, site.y));
+    const choose = (from: Point, min: number, max: number) => {
+      const nearby = sites.filter(site => dist(from, site) >= min && dist(from, site) <= max);
+      const pool = nearby.length ? nearby : sites.filter(site => dist(from, site) > 500);
+      return pool[Math.floor(Math.random() * pool.length)];
+    };
+    const start = choose(origin, 700, 2350);
+    this.core = { ...start, exit: choose(start, 1400, 3500), carrier: 0, until: this.t + 900 };
+  }
+
+  updateCore() {
+    const c = this.core;
+    if (!c) return;
+    if (this.t >= c.until) {
+      this.rollCore(c);
+      this.events.push(["relocate", c.x, c.y, 0]);
+      return;
+    }
+    if (!c.carrier) {
+      const p = this.ps.filter(p => p.online && !p.dead && !p.safe &&
+        dist(p, c) < 62 && this.l.visible(p, c))
+        .sort((a,b) => dist(a,c) - dist(b,c))[0];
+      if (!p) return;
+      c.carrier = p.id;
+      this.events.push(["steal", c.x, c.y, p.id, p.name]);
+    }
+    const owner = this.ps.find(p => p.id === c.carrier);
+    if (!owner || !owner.online || owner.dead) {
+      c.carrier = 0;
+      this.events.push(["loose", c.x, c.y, 0]);
+      return;
+    }
+    c.x = owner.x;
+    c.y = owner.y;
+    if (dist(c, c.exit) < 85 && this.l.visible(c, c.exit)) {
+      owner.bonus += 5;
+      this.events.push(["extract", c.x, c.y, owner.id, owner.name]);
+      this.rollCore(c);
+    }
+  }
   host = 0;
   inputs = new Map<number, Input>();
   spawn(p: Pilot) {
@@ -481,6 +526,8 @@ export class Game {
         cd: 0,
       });
     for (const p of this.ps) this.spawn(p);
+    this.core = null;
+    if (this.mode === 4 && this.ps.length) this.rollCore(this.ps[0]);
     if (this.mode === 2 && this.ps.length)
       this.mark(this.ps[Math.floor(Math.random() * this.ps.length)].id);
   }
@@ -782,10 +829,12 @@ export class Game {
       return --s.life > 0;
     });
     if (this.mode === 3) this.updateRush();
+    if (this.mode === 4) this.updateCore();
     if (this.t >= 4200 || this.ps.some((p) => points(p) >= 15)) this.phase = 2;
   }
   state() {
     return {
+      core: this.core,
       fields: this.fields,
       fuses: this.fuses,
       spent: this.spent,

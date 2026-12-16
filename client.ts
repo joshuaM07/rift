@@ -101,7 +101,7 @@ colors.forEach((c, i) => {
   el("palette").append(b);
   if (!i) b.click();
 });
-const modes = ["Classic Riot", "Total Mayhem", "Crown Chase", "Rift Rush"];
+const modes = ["Classic Riot", "Total Mayhem", "Crown Chase", "Rift Rush", "Core Heist"];
 const board = el("board");
 el("record").textContent = record();
 let trail = career().trail;
@@ -146,13 +146,14 @@ for (const name of [
 }
 function modeHelp() {
   el("modehelp").textContent =
-    choice("soloarena") === 1 && choice("solomode") !== 3
+    choice("soloarena") === 1 && choice("solomode") < 3
       ? "Low gravity. Take cover when the coils glow red."
       : [
           "First to 15 KOs. Ride updrafts. Blast gold seams for rare gear.",
           "Faster legendary drops and half power cooldowns.",
           "Hunt the crown for double points. Hold it for 20s to score.",
           "Hold the moving rift alone for 4s or land 3 KOs for +1.",
+          "Grab the pink core. Reach the green gate for +5. KOs give +1.",
         ][choice("solomode")];
 }
 modeHelp();
@@ -360,10 +361,25 @@ function showScore() {
   for (const p of state.ps)
     if (p.online && !p.dead && p.id !== id)
       dot(p, p.id === state.crown ? "#ffeb65" : "#ff4c69", 6);
+  if (state.core) {
+    const c = state.core;
+    chart.getContext("2d")!.save();
+    const pen = chart.getContext("2d")!;
+    pen.strokeStyle = "#ffabdf";
+    pen.setLineDash([5, 5]);
+    pen.beginPath();
+    pen.moveTo(c.x / 18, c.y / 18);
+    pen.lineTo(c.exit.x / 18, c.exit.y / 18);
+    pen.stroke();
+    pen.restore();
+    dot(c.exit, "#78ff83", 9);
+    dot(c, "#ff46de", 10);
+  }
   dot(me, "#49ffdf", 7);
   board.append(chart);
   const caption = document.createElement("small");
   caption.textContent =
+    state.core ? "PINK   Core   •   GREEN   Extraction   •   RED   Rival" :
     "BLUE   Lift   •   GOLD   Vault    •    PURPLE   Gate    •    RED   Rival";
   board.append(caption);
 }
@@ -735,6 +751,61 @@ function rushHud(w: number, h: number) {
   box(w / 2 - 100, 64, 200, 28, "#15132cf5", 9);
   label(text + "  /  " + Math.ceil(b.left / 20) + "s", w / 2, 81, 11);
   box(w / 2 - 90, 86, (180 * state.held) / capture, 3, col);
+  objectiveArrow(w, h, b, col);
+}
+
+function heistHud(w: number, h: number) {
+  const c = state.core!;
+  const mine = c.carrier === id;
+  const target = mine ? c.exit : c;
+  const col = mine ? "#78ff83" : "#ff46de";
+  const action = mine ? "EXTRACT  +5" : c.carrier ? "INTERCEPT" : "TAKE CORE";
+  const left = Math.ceil((c.until - state.t) / 20);
+  box(w / 2 - 94, 64, 188, 28, "#15132cf5", 9);
+  label(action + "   /   " + left + "s", w / 2, 81, 12);
+  box(w / 2 - 86, 86, 172 * Math.max(0, c.until - state.t) / 900, 3, left <= 8 ? "#ff6247" : col);
+  objectiveArrow(w, h, target, col);
+}
+
+function heistWorld(t: number) {
+  const c = state.core!;
+  const phase = el("still").checked ? 0 : t / 420;
+  ctx.save();
+  ctx.translate(c.exit.x, c.exit.y);
+  glow(ctx, 0, 0, 105, "#42ff9780");
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 46 + i * 5, 70 + i * 5, 0, phase + i * 2.1, phase + i * 2.1 + 4);
+    ctx.strokeStyle = ["#106858", "#58ffa4", "#ddfff4"][i];
+    ctx.lineWidth = 5;
+    ctx.stroke();
+  }
+  for (let i = 0; i < 3; i++) {
+    const y = (i - 1) * 19 - 4 * Math.sin(phase * 2);
+    cut("#85ffac", -22, y + 8, 0, y - 6, 22, y + 8, 0, y);
+  }
+  box(-53, -108, 106, 22, "#101330e6");
+  label("EXTRACT +5", 0, -92, 13);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(c.x, c.y + 6 * Math.sin(phase * 2) - (c.carrier ? 82 : 0));
+  if (c.carrier) ctx.scale(0.64, 0.64);
+  glow(ctx, 0, 0, 72, "#ff39e5bf");
+  const seam = Math.sin(phase) * 12;
+  cut("#260b42", 0,-34, 26,-5, 0,32, -26,-5);
+  cut("#ff53e5", 0,-29, 21,-5, 0,27, -21,-5);
+  cut("#9328dc", seam,-3, 21,-5, 0,27);
+  cut("#fff2ff", 0,-29, seam,-3, -21,-5);
+  cut("#ffacee", -21,-5, seam,-3, 0,27);
+  ctx.rotate(phase);
+  for (const side of [-1,1]) {
+    ctx.scale(side, side);
+    cut("#ff83e6", -14,-39, 0,-46, 14,-39, 0,-41);
+  }
+  ctx.restore();
+}
+
+function objectiveArrow(w: number, h: number, b: {x:number;y:number}, col: string) {
   const dx = (b.x - cx) * scale,
     dy = (b.y - cy) * scale;
   if (Math.abs(dx) < w / 2 - 40 && Math.abs(dy) < h / 2 - 76) return;
@@ -803,6 +874,10 @@ function compass(w: number, h: number) {
       );
       ctx.restore();
     }
+  }
+  if (state.core) {
+    dot(state.core.exit, "#78ff83", 5);
+    dot(state.core, "#ff46de", 6);
   }
   dot(me, "#76ffeb", 3.5);
   label(
@@ -1018,6 +1093,14 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
       streakTime = now;
       sound(chain > 1 ? "chain" : "kill");
     }
+  }
+  if (kind === "steal" || kind === "loose" || kind === "extract" || kind === "relocate") {
+    const who = z === id ? "You" : name;
+    say(kind === "steal" ? who + " took the core" :
+      kind === "extract" ? who + " scored  +5" :
+      kind === "loose" ? "Core dropped • steal it!" : "Core relocated");
+    sound(kind === "extract" ? "chain" : "get");
+    return;
   }
   if (kind === "claim" && z === id) {
     say("Rift secured   +1");
@@ -1733,6 +1816,7 @@ function frame(t: number) {
       state.t,
     );
   landmarks(t);
+  if (state.core) heistWorld(t);
   for (const b of state.fields) {
     const black = b.g === 5,
       r = black ? 245 : 226;
@@ -2049,6 +2133,7 @@ function frame(t: number) {
     10,
   );
   if (state.mode === 3) rushHud(w, h);
+  if (state.core) heistHud(w, h);
   if (state.crown) {
     const king = state.ps.find((o) => o.id === state.crown);
     if (king) {

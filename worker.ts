@@ -117,7 +117,7 @@ export class Room {
       if (this.peers.get(id) !== ws) return;
       if (m.type === "start" && id === g.host && g.phase !== 1) {
         g.arena = m.arena === 1 ? 1 : 0;
-        g.mode = [1, 2, 3].includes(m.mode) ? m.mode : 0;
+        g.mode = [1, 2, 3, 4].includes(m.mode) ? m.mode : 0;
         g.start(m.bots, m.difficulty);
         for (const w of this.peers.values()) this.sync(w);
         this.run();
