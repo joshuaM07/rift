@@ -1,3 +1,4 @@
+import { material, inks } from "./spectacle.ts";
 import { stationSteel, reactor } from "./orbit.ts";
 import { caches, lifts } from "./station.ts";
 import { vista } from "./vista.ts";
@@ -204,10 +205,58 @@ function tile(l: Land, tx: number, ty: number) {
     }
   }
   c.restore();
+  // Mineral seams and aggregate are drawn into the cached surface mask.
+  for (let j = 0; j < 340; j++) {
+    const x = left + noise(j + left + 3) * size,
+      y = top + noise(j * 7 + top + 1) * size;
+    if (!l.solid(x, y)) continue;
+    const m = material(l, x, y);
+    if (m === "timber" || m === "steel") continue;
+    const n = noise(x + y),
+      r = 1 + n ** 5 * 7;
+    poly(
+      c,
+      "#140b2866",
+      x - r,
+      y,
+      x - r * 0.5,
+      y - r * 0.6,
+      x + r,
+      y - r * 0.33,
+      x + r * 0.8,
+      y + r * 0.55,
+      x - r * 0.6,
+      y + r * 0.42,
+    );
+    poly(
+      c,
+      inks[m][1] + "6a",
+      x - r,
+      y,
+      x - r * 0.5,
+      y - r * 0.7,
+      x + r,
+      y - r * 0.34,
+      x,
+      y - r * 0.16,
+    );
+  }
   // Bevel and underside shading follow the current collision mask.
   for (let x = left; x < left + size; x += 4)
     for (let y = top; y < top + size; y += 4) {
       if (!l.solid(x, y)) continue;
+      if (
+        l.rev &&
+        ((!l.solid(x + 4, y) && base.solid(x + 4, y)) ||
+          (!l.solid(x - 4, y) && base.solid(x - 4, y)) ||
+          (!l.solid(x, y + 4) && base.solid(x, y + 4)))
+      ) {
+        c.fillStyle = "#21142adb";
+        c.fillRect(x - 5, y - 6, 14, 15);
+        c.fillStyle = l.arena ? "#ffb442" : "#ff6337";
+        c.fillRect(x, y, 4, 4);
+        continue;
+      }
       if (!l.solid(x, y + 12) || !l.solid(x + 12, y)) {
         c.fillStyle = "#120f29a8";
         c.fillRect(x, y, 4, 4);
@@ -217,6 +266,16 @@ function tile(l: Land, tx: number, ty: number) {
       }
     }
   for (const [x, y, b] of edges) {
+    if (base.solid(x, y - 4)) {
+      const n = noise(x + y * 17);
+      c.fillStyle = "#120d25cb";
+      c.fillRect(x, y, 4, 12 + n * 16);
+      c.fillStyle = l.arena ? "#f36530" : "#9e402d";
+      c.fillRect(x, y, 4, 5 + n * 6);
+      c.fillStyle = n > 0.86 ? "#fff899" : "#ff9136";
+      c.fillRect(x, y, 4, 2 + n * 2);
+      continue;
+    }
     const pal = palettes[l.arena ? 2 : b];
     c.fillStyle = pal[2] + "af";
     c.fillRect(x, y, 4, 14);
@@ -276,6 +335,30 @@ function tile(l: Land, tx: number, ty: number) {
         continue;
       }
       if (b === 0) {
+        if (material(l, x, y) === "timber") continue;
+        if (n > 0.52) {
+          const len = 5 + noise(x * 3 + y) * 17;
+          poly(
+            c,
+            "#17454a",
+            x - 5,
+            y + 4,
+            x - len * 0.6,
+            y - len,
+            x + 3,
+            y + 2,
+          );
+          poly(
+            c,
+            n > 0.73 ? "#8cde4f" : "#3dbe57",
+            x - 2,
+            y + 2,
+            x + len * 0.35,
+            y - len * 0.78,
+            x + 4,
+            y + 4,
+          );
+        }
         for (let k = 0; k < 2; k++) {
           c.beginPath();
           c.fillStyle = pal[2 - k];
@@ -740,72 +823,4 @@ export function foreground(
     c.restore();
   }
   c.restore();
-}
-export function blastFX(c: C, r: number, u: number, low: boolean) {
-  const purple = r === 142,
-    large = r > 180;
-  const hot = purple ? "#f6a9ff" : "#ffdf61",
-    mid = purple ? "#9044ff" : "#ff5724";
-  const radius = r * Math.sqrt(u);
-  c.save();
-  c.globalCompositeOperation = "lighter";
-  const glow = c.createRadialGradient(0, 0, 0, 0, 0, r * 1.55);
-  glow.addColorStop(0, hot);
-  glow.addColorStop(0.34, mid + "8a");
-  glow.addColorStop(1, mid + "00");
-  c.fillStyle = glow;
-  c.fillRect(-2 * r, -2 * r, 4 * r, 4 * r);
-  for (let i = 0; i < (low ? 10 : 29); i++) {
-    c.rotate(2.4);
-    const len = radius * (0.65 + noise(i) * 1.6);
-    poly(
-      c,
-      i % 2 ? hot + "bc" : mid + "aa",
-      radius * 0.3,
-      -5,
-      len,
-      0,
-      radius * 0.28,
-      7,
-    );
-  }
-  c.restore();
-  for (let i = 0; i < (low ? 8 : 24); i++) {
-    const a = i * 2.4,
-      d = radius * (0.51 + noise(i) * 0.44);
-    const x = Math.sin(a) * d,
-      y = Math.cos(a) * d - u * r * 0.55;
-    const sz = r * (0.16 + noise(i + 8) * 0.21) * (0.5 + u);
-    const smoke = c.createRadialGradient(x, y + sz * 0.45, 0, x, y, sz);
-    smoke.addColorStop(0, u < 0.45 ? hot : "#693a5b");
-    smoke.addColorStop(0.5, u < 0.45 ? mid : "#412f4a");
-    smoke.addColorStop(1, "#291e3c00");
-    c.fillStyle = smoke;
-    c.fillRect(x - sz, y - sz, sz * 2, sz * 2);
-  }
-  if (large) {
-    const rise = r * u * 1.5;
-    for (let i = -8; i <= 8; i++) {
-      const x = i * radius * 0.144,
-        y = -rise + i * i * radius * 0.005,
-        sz = radius * (0.28 + 0.1 * noise(i));
-      const cloud = c.createRadialGradient(x, y, 0, x, y, sz + 0.01);
-      cloud.addColorStop(0, "#fff6aa");
-      cloud.addColorStop(0.62, "#ff782e");
-      cloud.addColorStop(1, "#9f244700");
-      c.fillStyle = cloud;
-      c.fillRect(x - sz, y - sz, 2 * sz, 2 * sz);
-    }
-  }
-  for (let i = 0; i < (low ? 10 : 38); i++) {
-    const a = i * 2.4,
-      d = radius * (0.9 + noise(i + 3) * 1.48);
-    c.save();
-    c.translate(Math.cos(a) * d, Math.sin(a) * d + u * u * r * 0.78);
-    c.rotate(a + u * 8);
-    const sz = 2 + noise(i) * 9;
-    poly(c, i % 3 ? "#45223e" : hot, -sz, -sz * 0.4, sz, -sz, sz * 0.4, sz);
-    poly(c, mid, -sz, -sz * 0.4, sz, -sz, 0, 0);
-    c.restore();
-  }
 }

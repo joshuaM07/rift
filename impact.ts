@@ -1,3 +1,4 @@
+import { material, inks } from "./spectacle.ts";
 import type { Land, Pilot } from "./game.ts";
 type C = CanvasRenderingContext2D;
 type Chip = {
@@ -9,6 +10,7 @@ type Chip = {
   age: number;
   angle: number;
   color: string;
+  kind: ReturnType<typeof material>;
 };
 const chips: Chip[] = [];
 export function resetChips() {
@@ -24,16 +26,8 @@ export function fracture(l: Land, x: number, y: number, r: number) {
     const px = x + d * dx,
       py = y + d * dy;
     if (!l.solid(px, py)) continue;
-    const color =
-      py > 3450
-        ? "#db583e"
-        : py > 1700
-          ? "#8566dc"
-          : px > 9250
-            ? "#72d9fa"
-            : px > 2100
-              ? "#dc8154"
-              : "#62bb86";
+    const kind = material(l, px, py);
+    const color = inks[kind][i % 4 === 0 ? 1 : 0];
     chips.push({
       x: px,
       y: py,
@@ -43,6 +37,7 @@ export function fracture(l: Land, x: number, y: number, r: number) {
       age: 0,
       angle: a,
       color,
+      kind,
     });
   }
   if (chips.length > 110) chips.splice(0, chips.length - 110);
@@ -72,6 +67,19 @@ export function fragments(c: C, l: Land, dt: number) {
     c.rotate(p.angle);
     const s = p.size * Math.min(1, (1.4 - p.age) * 2.4);
     c.scale(s, s);
+    if (p.kind === "steel" || p.kind === "timber") {
+      c.scale(1.25, 0.43);
+      c.fillStyle = p.color;
+      c.fillRect(-1, -1, 2, 2);
+      c.fillStyle = "#19142d";
+      c.fillRect(-1, 0.25, 2, 0.72);
+      c.fillStyle = p.kind === "steel" ? "#73ffff" : "#ffc175";
+      c.fillRect(-0.85, -0.9, 1.35, 0.26);
+      c.restore();
+      continue;
+    }
+    if (p.kind === "ice" || p.kind === "quartz") c.scale(0.47, 1.46);
+
     c.fillStyle = "#201836";
     c.beginPath();
     c.moveTo(-1, 0);

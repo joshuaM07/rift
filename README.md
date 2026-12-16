@@ -2,6 +2,8 @@
 
 [Play Paradise Lost](https://rift-riot.joshapps.workers.dev/) · Bend reality. Break everything.
 
+[Combat preview](docs/combat.webp) · All six blasters, ability effects and staged in-engine detonations. Run `bash tests/visual.sh` with Chromium, Python Playwright and Pillow installed to generate a preview in a temporary build.
+
 [Rift Rush and Pilot Career screenshots](docs/rush.webp)
 
 **Eclipse Station** is the second arena. Select it next to the mode in solo play or in the host controls before launching a room. All four modes support both maps. Fly through the breached reactor, dive against the four lifts or take the lower freight route. Gravity is lighter here. Nine coils flash red for 1.8 seconds before a pulse deals 38 damage and knocks exposed pilots back. Leave the warning circle or put intact terrain between yourself and the coil.

@@ -1,3 +1,4 @@
+import { spray, detonate } from "./spectacle.ts";
 import { orbit, discharges } from "./orbit.ts";
 import { sectorName, doors, crystals, lifts } from "./station.ts";
 import { shards, beacon, radius, capture } from "./rush.ts";
@@ -14,7 +15,6 @@ import {
 } from "./league.ts";
 import {
   foreground,
-  blastFX,
   invalidate,
   terrain,
   backdrop,
@@ -1013,51 +1013,185 @@ function lacquer(top: number, height: number, ...colors: string[]) {
   colors.forEach((col, i) => g.addColorStop(i / (colors.length - 1), col));
   return g;
 }
-function blaster(g: number, c: string, t: number) {
-  const ink = "#10112c",
-    accent = tint[g],
-    len = [39, 44, 34, 57, 45, 42][g];
-  const enamel = lacquer(-7, 14, "#fff", "#dbe7ff", "#7991bc", "#344277");
-  box(6, -4, len - 8, 9, ink, 3);
-  box(6, -7, 23, 16, ink, 4);
-  box(8, -5, 18, 11, enamel, 3);
-  box(18, -5, 4, 11, g ? accent : "#ff7523", 1);
-  if (g === 3) {
-    box(14, -12, 16, 6, ink);
-    box(24, -11, 5, 4, "#58fcff");
-    box(28, -2, 26, 2, "#8392c9");
-    box(48, -5, 9, 10, ink, 1);
+const lengths = [41, 49, 40, 61, 54, 49];
+function blaster(g: number, c: string, t: number, fire = 0) {
+  const ink = "#0d0d24",
+    steel = lacquer(-8, 16, "#fffffd", "#96b2d2", "#46517b", "#21203e"),
+    gold = lacquer(-10, 20, "#fffcb7", "#ffc72f", "#ff7234", "#853333");
+  const time = el("still").checked ? 0 : t;
+  ctx.save();
+  ctx.lineJoin = "round";
+  function plate(fill: string | CanvasGradient, ...pts: number[]) {
+    cut(fill, ...pts);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.65;
+    ctx.stroke();
+  }
+  plate(ink, 4, -3, 23, -5, 22, 6, 14, 13, 6, 12);
+  if (g === 0) {
+    // Split enamel fins and a pulsing ion strip.
+    box(19, -4, 22, 10, ink, 2);
+    plate(steel, 5, -5, 12, -9, 28, -8, 34, -3, 26, 4, 6, 4);
+    plate(gold, 14, 0, 35, -1, 32, 6, 17, 8);
+    box(12, -6, 10, 3, "#102643");
+    box(14, -6, 6, 2, c);
+    for (let k = 0; k < 3; k++) box(25 + k * 4, -4, 2, 3, "#363349");
+    box(36, -6, 5, 13, ink, 1);
+    box(38, -3, 2, 6, "#75fff9");
+  } else if (g === 1) {
+    plate(ink, 3, -9, 13, -12, 38, -12, 48, -7, 48, 9, 29, 12, 4, 8);
+    plate(gold, 7, -7, 14, -10, 36, -10, 43, -6, 41, 7, 14, 9, 7, 4);
+    box(12, -4, 22, 8, "#602639", 3);
+    for (let i = 0; i < 3; i++)
+      cut(
+        "#ffdd6c",
+        14 + i * 6,
+        2,
+        17 + i * 6,
+        -3,
+        21 + i * 6,
+        -3,
+        18 + i * 6,
+        2,
+      );
+    box(34, -11, 7, 21, steel, 2);
+    box(42, -8, 7, 17, ink, 2);
+    box(45, -6, 3, 13, "#ff6731", 1);
   } else if (g === 2) {
-    box(21, -9, 15, 18, ink, 2);
-    for (const y of [-6, 1])
-      box(23, y, 11, 5, lacquer(y, 5, "#fff", "#ed4a48", "#913350"), 1);
-  } else if (g >= 4) {
-    ring(30, 0, 14, ink, 1, true);
-    ring(30, 0, 11, accent, 2);
+    for (const s of [-1, 1]) {
+      const y = s * 5;
+      plate(
+        lacquer(y - 5, 10, "#fff4b2", "#ed413b", "#681846"),
+        11,
+        y - 3,
+        38,
+        y - 6,
+        40,
+        y + 4,
+        14,
+        y + 4,
+      );
+      box(35, y - 4, 4, 8, ink, 1);
+      box(36, y - 2, 2, 4, "#ffcc78");
+    }
+    plate(steel, 5, -5, 11, -10, 19, -8, 23, 0, 17, 10, 6, 6);
+    for (let k = 0; k < 3; k++)
+      box(21 + k * 4 - fire * 3, -8, 2, 16, "#311638");
+  } else if (g === 3) {
+    box(13, -3, 47, 7, ink);
+    for (const s of [-1, 1]) {
+      plate(steel, 25, s, 40, s * 6, 61, s * 7, 55, s * 3);
+      box(32, s * 2 - 1, 24, 2, "#6dfdff");
+    }
+    plate(steel, 4, -6, 17, -8, 34, -5, 25, 5, 8, 8);
+    box(16, -10, 6, 7, ink);
+    box(12, -13, 17, 7, ink, 2);
+    box(13, -12, 9, 2, "#779ec4");
+    box(24, -12, 5, 5, "#4aefff");
+    for (let j = 0; j < 3; j++) box(14 + j * 4, -3, 2, 6, "#16306c");
+    box(32 + ((time * 0.024) % 21), -2, 4, 4, "#fff");
+  } else if (g === 4) {
+    plate(gold, 3, -6, 16, -13, 43, -13, 54, -4, 54, 5, 39, 13, 12, 11);
+    box(39, -11, 6, 22, ink, 1);
+    box(46, -6, 5, 12, "#eeff64");
     ctx.save();
-    ctx.translate(30, 0);
-    ctx.rotate(t * 0.004);
+    ctx.translate(25, 0);
+    ring(0, 0, 12, ink, 1, true);
+    ctx.rotate(time * 0.002);
     for (let i = 0; i < 3; i++) {
-      ctx.rotate((Math.PI * 2) / 3);
-      cut(accent, -6, -8, 6, -8, 3, -3, -3, -3);
+      ctx.rotate((2 * Math.PI) / 3);
+      cut("#ebff61", -6, -8, 0, -10, 6, -8, 2, -3, -2, -3);
     }
     ring(0, 0, 2, "#fff", 1, true);
     ctx.restore();
   } else {
-    box(24, -(g ? 10 : 7), len - 22, g ? 21 : 15, ink);
-    box(
-      26,
-      g ? -8 : -5,
-      len - 26,
-      g ? 17 : 11,
-      lacquer(-6, 12, "#ffe285", "#ff9732", "#ba3525"),
-      3,
-    );
-    box(len - 6, g ? -7 : -5, 6, g ? 15 : 11, ink, 2);
-    box(len - 4, -3, 3, 7, "#87ffff", 2);
+    plate(steel, 4, -6, 17, -9, 30, 0, 16, 10, 6, 7);
+    glow(ctx, 34, 0, 26, "#d352ffb0");
+    for (let s of [-1, 1])
+      plate(
+        lacquer(-15, 30, "#ffdeff", "#9e5fff", "#562297"),
+        15,
+        0,
+        22,
+        s * 14,
+        41,
+        s * 17,
+        49,
+        s * 10,
+        30,
+        s * 10,
+        22,
+        0,
+      );
+    ctx.save();
+    ctx.translate(35, 0);
+    ring(0, 0, 9, "#110828", 1, true);
+    ring(0, 0, 9, "#ff8aff", 2);
+    ctx.rotate(time * 0.006);
+    ctx.scale(1, 0.35);
+    ring(0, 0, 14, "#fff", 2);
+    ctx.restore();
   }
-  box(7, 1, 13, 11, ink, 5);
-  box(9, 2, 9, 7, lacquer(2, 7, c, "#26389b"));
+  ctx.restore();
+  ring(10, -2, 2.6, ink, 1, true);
+  ring(10, -2, 1.25, "#dfffff", 1, true);
+  box(7, 2, 12, 10, ink, 4);
+  box(9, 3, 8, 6, lacquer(2, 8, c, "#26389b"), 3);
+}
+function mantle(p: Pilot, t: number) {
+  const reduced = el("still").checked || el("low").checked;
+  const clock = reduced ? 0 : t;
+  ctx.save();
+  if (p.buff && p.power === 2) {
+    glow(ctx, 0, 0, 53, "#ffbb2259");
+    for (let side of [-1, 1]) {
+      ctx.save();
+      ctx.scale(side, 1);
+      for (let k = 0; k < 3; k++) {
+        const y = -15 + k * 11,
+          span = 36 + Math.sin(clock * 0.023 + k) * 6 - k * 4;
+        cut("#ff6622ce", 12, y + 3, span + 6, y - 16, 24, y + 6, 15, y + 12);
+        cut("#fff578", 13, y + 3, span, y - 12, 20, y + 6);
+      }
+      ctx.restore();
+    }
+  } else if (p.safe || p.buff) {
+    const col = p.buff ? "#cf89ff" : "#65ecff";
+    const bubble = ctx.createRadialGradient(0, 0, 12, 0, 0, 34);
+    bubble.addColorStop(0, col + "04");
+    bubble.addColorStop(0.86, col + "36");
+    bubble.addColorStop(1, col + "ac");
+    ctx.fillStyle = bubble;
+    ctx.beginPath();
+    ctx.arc(0, 0, 34, 0, 7);
+    ctx.fill();
+    for (let j = 0; j < 12; j++) {
+      ctx.rotate(Math.PI / 6);
+      const bright = (j + Math.floor(clock / 85)) % 6 === 0;
+      cut(bright ? "#ffffff" : col, -8, -32, 0, -36, 8, -32, 0, -33);
+      if (p.buff)
+        cut(bright ? "#fff" : col + "70", -6, -29, 0, -23, 6, -29, 0, -26);
+    }
+  }
+  ctx.restore();
+}
+function riftBurst(u: number, which: number) {
+  const col = which === 2 ? "#fff168" : which === 1 ? "#dc90ff" : "#54faff";
+  ctx.save();
+  ctx.rotate(0.25);
+  glow(ctx, 0, 0, 62, col + "79");
+  for (let i = 0; i < 10; i++) {
+    ctx.rotate(Math.PI / 5);
+    const r = 18 + u * (32 + (i % 3) * 11);
+    cut(col, r, -2, r + 14, 0, r, 2, r - 8, 0);
+  }
+  ctx.scale(0.36, 1);
+  for (let j = 0; j < 3; j++) {
+    ctx.rotate(0.14);
+    const r = 45 * (1 - u * 0.6) + j * 7;
+    ring(0, 0, r, j === 1 ? "#ffffff" : col, 3);
+  }
+  ctx.restore();
 }
 const landings = new Map<number, number>();
 const lastVy = new Map<number, number>();
@@ -1112,26 +1246,26 @@ function pilot(p: Pilot, t: number) {
   box(-39, -52, 78, 19, p.id === id ? "#124465" : ink + "e6", 9);
   label(p.name.slice(0, 10), 0, -39, 11);
   box(-26, -34, 0.52 * p.h, 3, c);
-  if (p.dashTime || (p.buff && p.power === 2)) {
+  if (!el("still").checked && (p.dashTime || (p.buff && p.power === 2))) {
     ctx.save();
+    ctx.rotate(Math.atan2(p.w, p.v));
     ctx.globalCompositeOperation = "lighter";
     for (let k = 0; k < 7; k++)
       box(
-        -p.v * 2 - 20,
+        -Math.hypot(p.v, p.w) * 2 - 20,
         Math.sin(k * 8) * 15,
-        Math.abs(p.v) * 2 + 15,
+        Math.hypot(p.v, p.w) * 2 + 15,
         2,
         "#3affff88",
       );
     ctx.restore();
   }
-  if (p.safe || p.buff) {
-    const col = p.buff ? (p.power === 1 ? "#aa7aff" : "#fcff58") : "#62ffff";
-    ring(0, 0, 30, col + "36", 1, true);
-    ring(0, 0, 30 + Math.sin(t / 75) * 2, col, 2);
-  }
-  if ((lastVy.get(p.id) || 0) > 7 && p.w === 0 && land.solid(p.x, p.y + 24))
+  if (p.safe || p.buff) mantle(p, t);
+  if ((lastVy.get(p.id) || 0) > 7 && p.w === 0 && land.solid(p.x, p.y + 24)) {
     landings.set(p.id, t);
+    if (!el("still").checked && fx.length < 110)
+      fx.push({ kind: "land", x: p.x, y: p.y + 21, t });
+  }
   lastVy.set(p.id, p.w);
   const squash = el("still").checked
     ? 0
@@ -1139,14 +1273,29 @@ function pilot(p: Pilot, t: number) {
   ctx.translate(0, 20 * squash);
   ctx.scale(d * (1 + squash), 1 - squash);
   ctx.rotate(Math.max(-0.17, Math.min(0.17, p.v * d * 0.009)));
-  for (const k of [-1, 1])
-    box(
-      -6 + k * 7,
-      10 + k * 4 * Math.sin(t / 68) * Math.min(1, Math.abs(p.v) / 9),
-      12,
-      11,
-      ink,
+  const grounded = floor < 26;
+  const stride = el("still").checked ? 0 : Math.min(1, Math.abs(p.v) / 10);
+  for (const side of [-1, 1]) {
+    const gait = side * Math.sin(t * 0.019) * stride;
+    ctx.save();
+    ctx.translate(side * 6, 9);
+    ctx.rotate(
+      grounded
+        ? gait * 0.68
+        : Math.max(-0.9, Math.min(0.9, p.v * d * 0.044 + side * 0.26)),
     );
+    box(-5, -3, 10, 13, ink, 4);
+    box(-3, 0, 6, 8, side < 0 ? "#4c4b76" : "#7b83a9", 3);
+    ctx.translate(
+      0,
+      grounded ? 7 - Math.max(0, side * Math.cos(t * 0.019)) * stride * 4 : 6,
+    );
+    ctx.rotate(grounded ? -gait * 0.42 : 0.32);
+    box(-6, -3, 15, 9, ink, 4);
+    box(-4, -2, 10, 4, side < 0 ? "#525d85" : c, 3);
+    box(-3, 4, 10, 1, "#a8cbdf");
+    ctx.restore();
+  }
   if (p.jet) {
     ctx.save();
     ctx.translate(-15, 14);
@@ -1182,34 +1331,30 @@ function pilot(p: Pilot, t: number) {
   box(-11, -2, 21, 16, lacquer(0, 15, "#fff", "#94a8d7", "#263069"), 6);
   cut("#26244e", -9, 3, -5, 1, 10, 10, 6, 14);
   box(-4, 7, 8, 6, c, 1);
-  const wind = Math.sin(t * 0.015) * 5,
-    tail = 28 + Math.abs(p.v) * 0.56;
-  cut(
-    "#be3125",
-    -8,
-    0,
-    -tail,
-    wind - 4,
-    -tail - 7,
-    wind - 1,
-    -tail,
-    wind + 7,
-    -7,
-    7,
-  );
-  cut(
-    "#ff9423",
-    -4,
-    3,
-    -tail + 4,
-    wind,
-    -tail - 11,
-    wind + 3,
-    -tail - 3,
-    wind + 9,
-    -9,
-    7,
-  );
+  const wave = el("still").checked ? 0 : t * 0.018;
+  function ribbon(k: number) {
+    const q = k / 8;
+    return [
+      -8 - q * (31 + Math.abs(p.v) * 0.56),
+      4 + q * (Math.sin(wave - 5 * q) * 6 - p.w * 0.63 - 4),
+    ];
+  }
+  for (let k = 7; k >= 0; k--) {
+    const [x, y] = ribbon(k),
+      [u, v] = ribbon(k + 1);
+    cut("#bc2a31", x + 1, y - 4, u, v - 4, u, v + 5, x + 1, y + 5);
+    cut(
+      k > 5 ? "#ffcd53" : "#ff8727",
+      x + 1,
+      y - 3,
+      u,
+      v - 3,
+      u,
+      v + 1,
+      x + 1,
+      y + 1,
+    );
+  }
   box(-14, 1, 28, 8, "#ff6a24", 4);
   ctx.save();
   ctx.translate(0, Math.sin(t / 180) * 1.05);
@@ -1233,7 +1378,7 @@ function pilot(p: Pilot, t: number) {
     ctx.rotate(-k * 0.39);
     ctx.shadowColor = "#3cffff";
     ctx.shadowBlur = 5;
-    box(-5, -2, 10, t % 3400 < 90 ? 1 : 4, "#dcffff", 3);
+    box(-5, -2, 10, (t + p.id * 391) % 3400 < 90 ? 1 : 4, "#dcffff", 3);
     ctx.restore();
   }
   ring(-17, -6, 6, ink, 1, true);
@@ -1243,17 +1388,23 @@ function pilot(p: Pilot, t: number) {
   ctx.translate(4, 5);
   ctx.rotate(d === 1 ? p.a : Math.PI - p.a);
   const fire = Math.max(0, 1 - (t - (recoil.get(p.id) ?? -500)) / 125);
-  ctx.translate(-fire * 7, 0);
-  if (fire) {
+  const force = el("still").checked
+    ? 0
+    : fire * [0.32, 0.95, 0.83, 0.6, 1, 0.55][p.g];
+  ctx.rotate(-force * 0.21);
+  ctx.translate(-force * 8, 0);
+  box(-7, -2, 21, 10, ink, 5);
+  box(-5, 0, 18, 5, metal, 3);
+  if (fire && !el("dim").checked) {
     ctx.save();
-    ctx.translate([39, 44, 34, 57, 45, 42][p.g], 0);
+    ctx.translate(lengths[p.g], 0);
     ctx.scale(fire, fire);
     ctx.globalCompositeOperation = "lighter";
     cut("#ff9f26", 0, -5, 14, -15, 11, -6, 35, -2, 12, 4, 19, 13, 0, 5);
     cut("#fff2b0", 0, -4, 23, 0, 0, 5);
     ctx.restore();
   }
-  blaster(p.g, c, t);
+  blaster(p.g, c, t, fire);
   ctx.restore();
 }
 let lastFrame = 0;
@@ -1371,7 +1522,13 @@ function frame(t: number) {
           const fade = 1 - (t - f.t) / 600;
           if (fade > 0) {
             ctx.globalAlpha = Math.min(1, fade * fade);
-            glow(ctx, f.x, f.y, f.z * 2.6, "#ff8333bd");
+            glow(
+              ctx,
+              f.x,
+              f.y,
+              f.z * 2.1,
+              f.z === 142 ? "#9654ffc0" : "#ff833390",
+            );
           }
         }
     ctx.restore();
@@ -1454,10 +1611,14 @@ function frame(t: number) {
       ring(0, d.wait * 1.6, 23, col);
       ctx.globalAlpha = 0.7;
     }
-    ring(0, 0, 24 + Math.sin(t / 180) * 3, col + "66", 0, true);
-    box(-17, -15, 34, 30, "#171432", 8);
-    box(-14, -12, 28, 7, col);
-    box(-4, -14, 8, 20, col);
+    glow(ctx, 0, 0, 42, col + "96");
+    box(-28, 12, 56, 5, "#16152d", 2);
+    box(-23, 12, 46, 2, col);
+    ctx.save();
+    ctx.translate(-(lengths[d.g] + 4) * 0.42, 0);
+    ctx.scale(0.84, 0.84);
+    blaster(d.g, col, t);
+    ctx.restore();
     box(-49, -37, 98, 19, "#141531ec", 9);
     label(guns[d.g], 0, -24, 11);
     ctx.restore();
@@ -1568,8 +1729,14 @@ function frame(t: number) {
     if (u > 1) return false;
     ctx.save();
     ctx.globalAlpha = 1 - u;
+    if (big && Math.hypot(me!.x - f.x, me!.y - f.y) < f.z)
+      ctx.globalAlpha *= 0.68;
     ctx.translate(f.x, f.y);
-    if (f.kind === "ko") {
+    if (f.kind === "dust" || f.kind === "land") {
+      spray(ctx, land, f.x, f.y, u, f.kind === "land", el("low").checked);
+    } else if (f.kind === "warp") {
+      riftBurst(u, f.z);
+    } else if (f.kind === "ko") {
       for (let i = 0; i < 18; i++) {
         ctx.save();
         ctx.rotate(i * 2.4);
@@ -1605,7 +1772,7 @@ function frame(t: number) {
       if (u < 0.35 && !el("dim").checked) {
         const flash = (1 - u / 0.35) * (f.z === 2 ? 47 : f.z ? 33 : 20);
         ctx.save();
-        ctx.translate(f.z === 3 ? 54 : 36, 1);
+        ctx.translate(lengths[f.z], 1);
         cut(
           tint[f.z],
           0,
@@ -1626,27 +1793,7 @@ function frame(t: number) {
       }
       box(15 - u * 32, 8 + u * u * 74, 8, 4, "#ffc54e");
     } else {
-      const rad = 28 * Math.sqrt(u),
-        col = f.kind === "warp" ? "#b678ff" : "#ffa12c";
-      if (big) {
-        blastFX(ctx, f.z, u, el("low").checked);
-        ctx.restore();
-        return true;
-      }
-      if (f.kind === "warp")
-        for (let k = 0; k < 7; k++)
-          box(-40 + 12 * k, -60 * Math.sin(u * 3 + k), 4, 65, col);
-      for (let i = 0; i < (el("low").checked ? 6 : 11); i++) {
-        const d = rad * (0.5 + (i % 9) * 0.14);
-        ring(
-          Math.sin(i * 13) * d,
-          Math.cos(i * 13) * d + u * u * (big ? 90 : 24),
-          big ? 2 + (i % 10) : 2,
-          [col, "#fffcc8", "#663553", "#fb5d49"][i % 4],
-          0,
-          true,
-        );
-      }
+      if (big) detonate(ctx, f.z, u, el("low").checked, el("dim").checked);
     }
     ctx.restore();
     return true;
@@ -1666,7 +1813,7 @@ function frame(t: number) {
   ctx.save();
   ctx.translate(16, 34);
   ctx.scale(0.78, 0.78);
-  blaster(me.g, colors[id % 8], t);
+  blaster(me.g, colors[me.c], t);
   ctx.restore();
   label(guns[me.g], 113, 34, 13);
   label(me.g ? String(me.ammo) : "∞", 184, 35, 17);
