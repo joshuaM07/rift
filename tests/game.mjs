@@ -412,3 +412,23 @@ test("Low gravity and three sealed caches use the station map", () => {
     for (let k = 0; k < 176; k += 4) assert(l.clear(x + side * k, y));
   }
 });
+
+test("rooms start human-only and bots respect spawn shields and reaction time", () => {
+  const g = new Game();
+  g.ps = [player(1, "Host", 0, 0), player(2, "Guest", 1, 0)];
+  g.start();
+  assert.equal(g.brains.size, 0);
+  g.start(1);
+  const [host, guest, bot] = g.ps;
+  const ai = g.brains.get(bot.id);
+  Object.assign(bot, {x: 500, y: 150, safe: 0});
+  Object.assign(host, {x: 550, y: 150, safe: 20});
+  Object.assign(guest, {x: 2800, y: 150, safe: 0});
+  ai.decide(g, bot, 1);
+  assert.equal(ai.target, 0);
+  g.t = 6;
+  host.safe = 0;
+  assert.equal(ai.decide(g, bot, 1).f, false);
+  assert.equal(ai.target, host.id);
+  assert.equal(ai.aimAt, 16);
+});

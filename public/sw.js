@@ -1,4 +1,4 @@
-const cacheName = "rift-v16";
+const cacheName = "rift-v17";
 self.oninstall = (e) =>
   e.waitUntil(
     (async () => {

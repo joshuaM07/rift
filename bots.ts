@@ -14,18 +14,19 @@ export class Brain {
   route = { x: 0, y: 0 };
   replan = 0;
   target = 0;
+  aimAt = 0;
   next = 0;
   intent: Input = { d: 0, a: 0, j: false, f: false, q: false, e: false, n: 0 };
   decide(g: Game, p: Pilot, level: number): Input {
     const t = g.t;
     if (t < this.next)
       return { ...this.intent, q: false, e: false, dash: false };
-    const period = [6, 4, 2][level];
+    const period = [8, 6, 4][level];
     this.next = t + period;
     const phase = t + (p.id % 100) * 71;
     const zig = Math.sin(phase / 11) > 0 ? 1 : -1;
     const nearest = g.ps
-      .filter((o) => o !== p && o.online && !o.dead)
+      .filter((o) => o !== p && o.online && !o.dead && !o.safe)
       .map((o) => {
         const distance = range(p, o);
         return {
@@ -33,18 +34,16 @@ export class Brain {
           distance,
           rank:
             distance -
-            (p.id === g.ps.find((pilot) => pilot.bot)?.id &&
-            !o.bot &&
-            t < 180 &&
-            distance < 1600
-              ? 680
-              : 0) -
-            (o.id === g.crown ? 750 : 0) +
-            (o.safe ? 180 : 0) -
+            (o.id === g.crown ? 350 : 0) +
+            (g.ps.some(other => other !== p && other.bot && !other.dead &&
+              g.brains.get(other.id)?.target === o.id) ? 280 : 0) -
             (o.id === this.target ? 80 : 0),
         };
       })
+      .filter(({ distance }) => distance < [900, 1250, 1700][level])
       .sort((a, b) => a.rank - b.rank)[0];
+    if (nearest?.o.id !== this.target || p.safe)
+      this.aimAt = t + [16, 10, 5][level];
     this.target = nearest?.o.id || 0;
     const enemy = nearest?.o,
       r = nearest?.distance ?? 2000;
@@ -71,7 +70,12 @@ export class Brain {
       g.fuses.map((f) => g.shards[f.index]).find((s) => range(s, p) < 145) ||
       g.fields.find((b) => range(p, b) < (b.g === 4 ? 330 : 260));
     const objective = g.mode === 3 ? beacon(t, g.arena) : null;
-    const goal = objective || pickup || enemy || { x: 800, y: 260 };
+    // Patrol locally when no opponents are nearby.
+    const patrol = Math.sin(phase / 85) > 0 ? 1 : -1;
+    const goal = objective || pickup || enemy || {
+      x: Math.max(90, Math.min(W - 90, p.x + patrol * 210)),
+      y: p.y + Math.sin(phase / 34) * 88,
+    };
     let dx = goal.x - p.x,
       dy = goal.y - p.y;
     let wall = r;
@@ -90,7 +94,7 @@ export class Brain {
     const blocked = wall < r;
     const grounded = !g.l.clear(p.x, p.y + 3);
     if (!objective && !pickup && enemy && !blocked && r < 300) {
-      const desired = p.g === 2 ? 65 : 185;
+      const desired = p.g === 2 ? 110 : 255;
       dx = (r - desired) * Math.sign(dx || 1) + zig * 70;
       dy -= 45 + Math.cos(phase / 15) * 50;
     }
@@ -100,7 +104,7 @@ export class Brain {
     ) {
       if (t >= this.replan || range(this.route, p) < 36) {
         this.route = waypoint(g, p, goal);
-        this.replan = t + 9;
+        this.replan = t + 15;
       }
       dx = this.route.x - p.x;
       dy = this.route.y - p.y;
@@ -124,8 +128,8 @@ export class Brain {
     const thrust = jump && (!grounded || p.fuel > 20 || !!hazard || !!threat);
     const lead =
       (p.g === 3 ? 0 : Math.min(9, r / (p.g === 1 || p.g >= 4 ? 32 : 76))) *
-      [0.24, 0.59, 0.85][level];
-    const error = [0.23, 0.115, 0.046][level] * Math.sin(phase * 0.22);
+      [0.15, 0.4, 0.75][level];
+    const error = [0.31, 0.18, 0.075][level] * Math.sin(phase * 0.22);
     const trap =
       level > 0 &&
       enemy &&
@@ -182,17 +186,17 @@ export class Brain {
       !swap &&
       !blink &&
       !enemy.safe &&
-      p.safe < 26 &&
-      r < [490, 660, 850][level] &&
+      !p.safe && t >= this.aimAt &&
+      r < [340, 490, 710][level] &&
       (!blocked || (explosive && wall > 100)) &&
       (!explosive || r > 95) &&
-      phase % 32 < [15, 23, 30][level];
+      phase % 48 < [8, 16, 28][level];
     this.intent = {
       n: t,
       dash:
         level > 0 &&
         !p.dashCd &&
-        (!!hazard || !!threat || (!blocked && r > 510 && Math.abs(dx) > 300)),
+        (!!hazard || !!threat || (level === 2 && !!enemy && !blocked && r > 510 && Math.abs(dx) > 300)),
       d: clamp((dx - p.v * 3) / 55),
       j: thrust,
       dive: !thrust && dy > 72 && p.y < H - 320,

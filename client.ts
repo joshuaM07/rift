@@ -177,6 +177,7 @@ function join() {
   if (ws && ws.readyState < 2) return;
   const key = code.value.trim().toUpperCase();
   if (!/^[A-F0-9]{10}$/.test(key)) return say("Enter a 10 character code");
+  (document.getElementById("roombots") as HTMLSelectElement).selectedIndex = 0;
   location.hash = key;
   token = sessionStorage.getItem("seat-" + key) || "";
   localStorage.nick = nick.value;
@@ -458,7 +459,9 @@ function receive(m: any) {
     el("roomopts").hidden = el("mode").hidden;
     const seats = 8 - state.ps.filter((p) => !p.bot).length;
     const bots = document.querySelector<HTMLSelectElement>("#roombots")!;
-    bots.selectedIndex = Math.min(bots.selectedIndex, seats);
+    if (m.full || previous.host !== state.host || previous.phase !== state.phase)
+      bots.selectedIndex = 0;
+    bots.selectedIndex = Math.max(0, Math.min(bots.selectedIndex, seats));
     Array.from(bots.options).forEach((o, i) => (o.disabled = i > seats));
     if (m.phase === 2 && previous.phase !== 2 && !m.full) {
       const won = sorted[0].id === id;
