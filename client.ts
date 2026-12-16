@@ -1,3 +1,4 @@
+import { expand } from "./wire.ts";
 import { weather, shock, clearWeather } from "./weather.ts";
 import { spray, detonate } from "./spectacle.ts";
 import { orbit, discharges } from "./orbit.ts";
@@ -170,6 +171,8 @@ el("join").onclick = () => join();
 function send(m: any) {
   if (ws?.readyState === 1) ws.send(JSON.stringify({ ...m, version: 6 }));
 }
+let resyncAt = 0;
+let attempts = 0;
 function join() {
   if (ws && ws.readyState < 2) return;
   const key = code.value.trim().toUpperCase();
@@ -180,15 +183,35 @@ function join() {
   localStorage.rrColor = color;
   say(token ? "Reconnecting…" : "Connecting…");
   ws = new WebSocket(location.origin.replace("http", "ws") + "/r/" + key);
+  const socket = ws;
+  let baseline: any;
+  let heard = performance.now();
+  const watchdog = setInterval(() => {
+    if (socket !== ws || socket.readyState >= 2) return;
+    if (socket.readyState === 1 && state.phase !== 1 && baseline) return;
+    if (performance.now() - heard > 8000) {
+      clearInterval(watchdog);
+      socket.close(4100, "Retry");
+      setTimeout(() => {
+        if (socket === ws && socket.readyState === 2 && !local) {
+          socket.onclose = null;
+          disconnected(4100, "Connection stalled");
+        }
+      }, 1200);
+    }
+  }, 1500);
   ws.onopen = () =>
     send({
       type: "join",
+      compact: true,
       name: nick.value || "Pilot",
       c: color,
       power: choice("power"),
       token,
     });
   ws.onmessage = (e) => {
+    if (socket !== ws) return;
+    heard = performance.now();
     const m = JSON.parse(e.data);
     if (m.token) {
       id = m.id;
@@ -197,12 +220,17 @@ function join() {
       say("");
       return;
     }
-    receive(m);
+    attempts = 0;
+    baseline = expand(baseline, m);
+    receive(baseline);
   };
-  ws.onclose = (e) => {
+  ws.onclose = (e) => disconnected(e.code, e.reason);
+  function disconnected(status: number, reason: string) {
+    clearInterval(watchdog);
+    if (socket !== ws) return;
     reset();
     pending = [];
-    if (e.code >= 4000 || !token) {
+    if (!token || [4001, 4002, 4003, 4004, 4005].includes(status) || attempts >= 15) {
       token = "";
       sessionStorage.removeItem("seat-" + key);
       state.phase = 0;
@@ -212,9 +240,13 @@ function join() {
       prompt.hidden = true;
       el("home").hidden = false;
       el("room").hidden = true;
-      say(e.reason || "Connection failed");
-    } else setTimeout(join, 1000);
-  };
+      say(reason || "Connection failed");
+    } else {
+      say("Reconnecting to room…");
+      const delay = Math.min(5000, 450 * 2 ** attempts++);
+      setTimeout(() => { if (socket === ws && !local) join(); }, delay);
+    }
+  }
 }
 el("share").onclick = async () => {
   try {
@@ -358,7 +390,10 @@ function receive(m: any) {
       if (land.apply(op)) paint(op);
     }
   if (land.rev !== m.rev) {
-    send({ type: "sync" });
+    if (performance.now() >= resyncAt) {
+      resyncAt = performance.now() + 1000;
+      send({ type: "sync" });
+    }
     return;
   }
   previous = state;
@@ -916,7 +951,7 @@ setInterval(() => {
       events: local.events.splice(0),
       ops: local.edits.slice(land.rev),
     });
-  } else if (ws?.readyState === 1) {
+  } else if (ws?.readyState === 1 && ws.bufferedAmount < 4096) {
     remember();
     send({ ...input, type: "input" });
     pending.push({ ...input });

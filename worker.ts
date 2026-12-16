@@ -1,3 +1,4 @@
+import { Encoder } from "./wire.ts";
 declare const files: Record<string, [string, string]>;
 import { Game, idle, player } from "./game.ts";
 declare const WebSocketPair: any;
@@ -41,6 +42,8 @@ export default {
 };
 export class Room {
   game = new Game();
+  compact = new WeakSet<WebSocket>();
+  encoder = new Encoder();
   peers = new Map<number, WebSocket>();
   leases = new Map<number, number>();
   tokens = new Map<string, number>();
@@ -51,7 +54,8 @@ export class Room {
     const [client, ws] = Object.values(new WebSocketPair()) as any[];
     ws.accept();
     let id = 0,
-      count = 0,
+      credits = 90,
+      synced = -Infinity,
       at = Date.now(),
       seen = at;
     const g = this.game;
@@ -59,11 +63,12 @@ export class Room {
       if (!id) ws.close(4000, "Join timeout");
     }, 15000);
     ws.addEventListener("message", ({ data }: MessageEvent) => {
-      if (Date.now() - at > 1000) {
-        count = 0;
-        at = Date.now();
-      }
-      if (++count > 45 || typeof data !== "string" || data.length > 512)
+      const now = Date.now();
+      credits = Math.min(90, credits + Math.max(0, now - at) * 0.035);
+      at = now;
+      if (credits < 1) return;
+      credits--;
+      if (typeof data !== "string" || data.length > 512)
         return ws.close(4001, "Bad request");
       let m;
       try {
@@ -83,6 +88,7 @@ export class Room {
           ![0, 1, 2].includes(m.power)
         )
           return ws.close(4001, "Invalid pilot");
+        if (m.compact === true) this.compact.add(ws);
         const old = this.tokens.get(m.token);
         if (!old && g.ps.length >= 8) return ws.close(4002, "Room full");
         if (!old && m.token) return ws.close(4003, "Room expired • rejoin");
@@ -117,9 +123,9 @@ export class Room {
         this.run();
       } else if (m.type === "interact") {
         g.interact(id, m.key);
-      } else if (m.type === "sync" && Date.now() - seen > 200) {
+      } else if (m.type === "sync" && now - synced >= 750) {
         this.sync(ws);
-        seen = Date.now();
+        synced = now;
       } else if (m.type === "input" && g.phase === 1) {
         const prev = g.inputs.get(id);
         if (
@@ -148,7 +154,7 @@ export class Room {
     });
     const expire = setTimeout(() => ws.close(4005, "Room time limit"), 3600000);
     const stale = setInterval(() => {
-      if (Date.now() - seen > 450) g.inputs.delete(id);
+      if (this.peers.get(id) === ws && Date.now() - seen > 450) g.inputs.delete(id);
     }, 250);
     ws.addEventListener("close", () => {
       clearTimeout(expire);
@@ -181,7 +187,7 @@ export class Room {
             }
             this.send();
           }
-        }, 30000),
+        }, 90000),
       );
     });
     return new Response(null, {
@@ -190,18 +196,32 @@ export class Room {
     } as ResponseInit);
   }
   sync(w: WebSocket) {
-    w.send(JSON.stringify({ ...this.game.state(), full: this.game.edits }));
+    this.encoder.base = {};
+    this.write(w, JSON.stringify({ ...this.game.state(), full: this.game.edits }));
+  }
+  write(w: WebSocket, data: string) {
+    if (w.readyState !== 1) return;
+    try {
+      w.send(data);
+    } catch {
+      try { w.close(1011, "Reconnect"); } catch {}
+    }
   }
   send() {
     const g = this.game;
-    const msg = JSON.stringify({
+    const frame = {
       ...g.state(),
       events: g.events,
       ops: g.edits.slice(this.last),
-    });
+    };
     this.last = g.edits.length;
     g.events = [];
-    for (const w of this.peers.values()) if (w.readyState === 1) w.send(msg);
+    let full: string | undefined, compact: string | undefined;
+    for (const w of this.peers.values()) {
+      this.write(w, this.compact.has(w)
+        ? (compact ??= this.encoder.encode(frame))
+        : (full ??= JSON.stringify(frame)));
+    }
   }
   run() {
     if (this.timer || this.game.phase !== 1) return;
