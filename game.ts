@@ -520,7 +520,8 @@ export class Game {
     const live = this.ps.filter((o) => o !== p && !o.dead && o.online && o.x);
     const home = this.bases[p.team];
     if (home) {
-      safe = [-135,135,-70,70,0].map(dx => ({x:home.x+dx,y:home.y}))
+      const rows = this.ps.length>8 ? [0,-58] : [0];
+      safe = rows.flatMap(dy=>[-135,135,-70,70,0].map(dx => ({x:home.x+dx,y:home.y+dy})))
         .filter(o=>this.l.clear(o.x,o.y));
       if (!safe.length) safe = [home];
     }
@@ -568,7 +569,7 @@ export class Game {
     this.crown = 0;
     this.difficulty = [0, 1, 2].includes(difficulty) ? difficulty : 1;
     const num = Number.isInteger(count)
-      ? Math.min(count, 8 - this.ps.length)
+      ? Math.max(0, Math.min(count, 8 - this.ps.length))
       : 0;
     for (let n = 0; n < num; n++) {
       const color = colors.findIndex((_, i) => !this.ps.some((p) => p.c === i));
@@ -911,7 +912,7 @@ export class Game {
         const p = wall || coreHit
           ? null
           : this.ps.find(
-              (o) => o.online && !o.dead && o.id !== s.id && (side < 0 || o.team !== side) && dist(o, s) < 22,
+              (o) => o.online && !o.dead && o.id !== s.id && (side < 0 || o.team !== side) && Math.abs(o.x-s.x)<22 && Math.abs(o.y-s.y)<22 && dist(o, s) < 22,
             );
         if (wall || p || coreHit || (this.titan && dist(s,this.titan)<52)) {
           if (p && p.power === 1 && p.buff && s.bounce < 2) {

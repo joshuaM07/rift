@@ -689,7 +689,7 @@
     }
     #board {
       max-height: 96dvh;
-      overflow: hidden;
+      overflow-y: auto;
     }
     @media (max-height: 500px) {
       #board canvas {
@@ -727,6 +727,8 @@
     .gear select,#launch select { min-width:0; font-size:13px; padding-inline:8px; }
     #helm { width:44%; }
     #launch select { width:65%; background:#382759; color:#ffdb8d; }
+    #board:has(tr:nth-child(11)) {pointer-events:auto}
+    #board:has(tr:nth-child(11)) td {padding-block: 2px; font-size: clamp(10px, 1.6vh, 12px)}
   </style>
   <canvas></canvas>
   <button id="access" hidden></button>
@@ -857,7 +859,7 @@
     <label>Reduced motion<input id="still" type="checkbox" /></label
     ><label>Reduced flashes<input id="dim" type="checkbox" /></label
     ><label>Shake<input id="shake" type="checkbox" checked /></label
-    ><label>Low effects<input id="low" type="checkbox" /></label
+    ><label>Auto quality<input id="adaptive" type="checkbox" checked /></label><label>Low effects<input id="low" type="checkbox" /></label
     ><button onclick="prefs.close()">Done</button
     ><button class="alt" onclick="location.href = '/'">Exit to lobby</button>
   </dialog>

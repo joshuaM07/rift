@@ -45,6 +45,8 @@ export class Room {
   tactical = new WeakSet<WebSocket>();
   compact = new WeakSet<WebSocket>();
   encoder = new Encoder();
+  tracks = new WeakSet<WebSocket>();
+  tracked = new Encoder(true);
   peers = new Map<number, WebSocket>();
   leases = new Map<number, number>();
   tokens = new Map<string, number>();
@@ -90,9 +92,10 @@ export class Room {
         )
           return ws.close(4001, "Invalid pilot");
         if (m.tactical === true) this.tactical.add(ws);
-        if (m.compact === true) this.compact.add(ws);
+        if(m.tracks===true) this.tracks.add(ws);
+        else if (m.compact === true) this.compact.add(ws);
         const old = this.tokens.get(m.token);
-        if (!old && g.ps.length >= 8) return ws.close(4002, "Room full");
+        if (!old && g.ps.length >= 15) return ws.close(4002, "Room full");
         if (!old && m.token) return ws.close(4003, "Room expired • rejoin");
         const token = old ? m.token : crypto.randomUUID();
         id = old || this.next++;
@@ -217,6 +220,7 @@ export class Room {
   }
   sync(w: WebSocket) {
     this.encoder.base = {};
+    this.tracked.base = {};
     this.write(w, JSON.stringify({ ...this.game.state(), full: this.game.edits }));
   }
   write(w: WebSocket, data: string) {
@@ -236,9 +240,9 @@ export class Room {
     };
     this.last = g.edits.length;
     g.events = [];
-    let full: string | undefined, compact: string | undefined;
+    let full: string | undefined, compact: string | undefined, tracked: string | undefined;
     for (const w of this.peers.values()) {
-      this.write(w, this.compact.has(w)
+      this.write(w, this.tracks.has(w) ? (tracked ??= this.tracked.encode(frame)) : this.compact.has(w)
         ? (compact ??= this.encoder.encode(frame))
         : (full ??= JSON.stringify(frame)));
     }

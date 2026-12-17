@@ -1,3 +1,4 @@
+import {Quality,Cadence} from "./pacing.ts";
 import { elbow, poseCycle, stepFall, tumble, type Fall } from "./motion.ts";
 import { wildlife, titanArt } from "./wild.ts";
 import { anomalies, titans } from "./chaos.ts";
@@ -28,7 +29,7 @@ import {
 } from "./scenery.ts";
 import { zone, gates, vents } from "./world.ts";
 import { dist, banners, factions, integrity } from "./game.ts";
-import { unlock, sound, intensity } from "./audio.ts";
+import { unlock, sound, intensity, environment } from "./audio.ts";
 import {
   Game,
   Land,
@@ -62,6 +63,7 @@ el("settings").onclick = () => {
       : "Online • match continues"
     : "Flight deck";
   prefs.showModal();
+  if(local) environment(0,false,false);
 };
 addEventListener("pointerdown", unlock);
 if ("serviceWorker" in navigator)
@@ -127,6 +129,7 @@ for (const name of [
   "still",
   "shake",
   "low",
+  "adaptive",
   "zoom",
   "power",
   "soloarena",
@@ -222,7 +225,7 @@ function join() {
     heard = performance.now();
     send({
       type: "join",
-      compact: true,
+      compact: true, tracks:true,
       helm: choice("helm"), skinTrail: trail,
       tactical: true,
       name: nick.value || "Pilot",
@@ -256,6 +259,7 @@ function join() {
   };
   ws.onclose = (e) => disconnected(e.code, e.reason);
   function disconnected(status: number, reason: string) {
+    environment(0,false,false);
     clearInterval(watchdog);
     if (socket !== ws) return;
     reset();
@@ -321,8 +325,10 @@ function practice() {
 el("solo").textContent = choice("solobots") ? "Play vs bots" : "Solo practice";
 // Render only. Reconciliation always uses the server pose and outstanding inputs.
 let correctionX = 0, correctionY = 0, correctedAt = 0;
+const quality=new Quality(), cadence=new Cadence();
+const reducedFX=()=>el("low").checked || quality.level>0;
 const remaining = (now: number) =>
-  Math.max(0, Math.min(1, 1 - (now - correctedAt) / 85));
+  Math.max(0, Math.min(1, 1 - (now - correctedAt) / cadence.correction));
 const drawnPilots = new Map<number, Pilot>();
 const drawnShots = new Map<number, (typeof state.shots)[number]>();
 let previous = state;
@@ -433,7 +439,7 @@ function showScore() {
   const stats = document.createElement("div");
   stats.className = "telemetry";
   stats.textContent = (state.mode === 5 ? "Tap map to rally" : "Tap map for waypoint") +
-    "   •   " + (fps || "–") + " FPS" + (local ? "   •   SOLO" : "   •   " +
+    "   •   " + (fps || "–") + " FPS" + (quality.level ? " • AUTO "+(quality.level===2?"ECO":"LITE") : "") + (local ? "   •   SOLO" : "   •   " +
     (latency ? latency+" ms RTT" : "measuring…"));
   board.append(stats,chart);
   const caption = document.createElement("small");
@@ -474,7 +480,7 @@ function receive(m: any) {
   for (const op of m.ops || [])
     if (op[0] === land.rev + 1) {
       if (
-        !el("low").checked &&
+        !reducedFX() &&
         !el("still").checked &&
         Math.hypot(op[1] - cx, op[2] - cy) < 1300
       )
@@ -499,11 +505,14 @@ function receive(m: any) {
   }
   if (m.full) previous = m;
   state = m;
-  last = performance.now();
+  const arrival=performance.now();
+  cadence.sample(!local && !m.full && m.phase===1 ? arrival-last : 0);
+  last=arrival;
   canvas.dataset.arena = String(state.arena);
   canvas.dataset.rev = String(land.rev);
   const p = state.ps.find((p) => p.id === id);
   if (!p) return;
+  environment(p.y,!!m.arena,m.phase===1 && !document.hidden);
   if (m.phase !== 1) reset();
   intensity(
     m.phase === 1 &&
@@ -544,7 +553,7 @@ function receive(m: any) {
     el("roomchaos").hidden = el("mode").hidden;
     el("roomarena").hidden = el("mode").hidden;
     el("roomopts").hidden = el("mode").hidden;
-    const seats = 8 - state.ps.filter((p) => !p.bot).length;
+    const seats = Math.max(0,8 - state.ps.filter((p) => !p.bot).length);
     const bots = document.querySelector<HTMLSelectElement>("#roombots")!;
     if (m.full || previous.host !== state.host || previous.phase !== state.phase)
       bots.selectedIndex = 0;
@@ -569,7 +578,7 @@ function receive(m: any) {
         : sorted.length === 1
           ? "Practice complete"
           : sorted[0].name + " wins"
-        : "Paradise Lost • " + state.ps.length + "/8";
+        : "Private room • " + state.ps.filter(p=>!p.bot).length + "/15";
     if (m.phase === 2) {
       standings(el("list"), state.ps, id);
       const medal = document.createElement("small");
@@ -886,7 +895,7 @@ function fortress(t: number) {
       cut("#fff6b8",0,-33,4,-26,0,-23,2,-27);
     }
     ctx.restore();
-    if (!el("low").checked && t && (hp < 0.35 || hot)) {
+    if (!reducedFX() && t && (hp < 0.35 || hot)) {
       for (let n=0; n<12; n++) {
         const f = ((t/660+n*0.173)%1);
         const a = n*2.4+t/1500;
@@ -1239,7 +1248,7 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
     const killer=state.ps.find(o=>o.id===angle);
     if(victim && Math.hypot(x - cx, y - cy) < 860 && !el("still").checked){
       const dir=Math.sign(victim.v) || Math.sign(x-(killer?.x??x)) || 1;
-      if(falls.length >= (el("low").checked?2:6)) falls.shift();
+      if(falls.length >= (reducedFX()?2:6)) falls.shift();
       falls.push(tumble({...victim,x,y},now,dir));
     }
     if (typeof angle === "number") victories.set(angle, now);
@@ -1327,7 +1336,7 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
   if (kind === "pulse" && nearby) sound("boom", 80, (x - cx) / 740);
   if (kind === "fire") recoil.set(name, performance.now());
   if (kind === "boom" && nearby) {
-    if (!el("low").checked && !el("still").checked) shock(x, y, z);
+    if (!reducedFX() && !el("still").checked) shock(x, y, z);
     kick = z > 100 ? 14 : 7;
     flash = z > 100 ? 0.38 : 0.14;
   }
@@ -1345,8 +1354,9 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
       return;
     }
   }
-  if (kind !== "dash" && Math.hypot(x - cx, y - cy) < 740)
-    sound(kind, z, (x - cx) / 700);
+  const range=Math.hypot(x-cx,y-cy);
+  if (kind !== "dash" && range < 740)
+    sound(kind,z,(x-cx)/700,range);
   if (!nearby && kind !== "ray") return;
   if (fx.length > 128) fx.shift();
 
@@ -1526,7 +1536,7 @@ function blaster(g: number, c: string, t: number, fire = 0) {
   box(9, 3, 8, 6, lacquer(2, 8, c, "#26389b"), 3);
 }
 function mantle(p: Pilot, t: number) {
-  const reduced = el("still").checked || el("low").checked;
+  const reduced = el("still").checked || reducedFX();
   const clock = reduced ? 0 : t;
   ctx.save();
   if (p.buff && p.power === 2) {
@@ -1741,7 +1751,8 @@ function pilot(p: Pilot, t: number) {
     ctx.save();
     ctx.globalAlpha = 1 - (floor - 21) / 124;
     ctx.beginPath();
-    ctx.ellipse(0, floor, 21, 5, 0, 0, 2 * Math.PI);
+    const contact=1-(floor-21)/124;
+    ctx.ellipse(Math.max(-14,Math.min(14,p.v*-.45)), floor, 11+contact*10+Math.max(0,1-(t-(landings.get(p.id)??-500))/160)*5, 2+3*contact, 0, 0, 2 * Math.PI);
     ctx.fillStyle = "#10112caa";
     ctx.fill();
     ctx.restore();
@@ -1805,24 +1816,26 @@ function pilot(p: Pilot, t: number) {
   ctx.translate(0, 20 * compression);
   ctx.scale(d * (1 + compression), 1 - compression);
   ctx.rotate(Math.max(-0.17, Math.min(0.17, p.v * d * 0.009)));
-  const grounded = floor < 26;
+  const grounded = floor < 26 && p.w>=0;
+  const pace = Math.sign(p.v*d || 1)*(t*.019+p.id*1.8);
+  const tuck=Math.max(0,Math.min(1,-p.w/15));
   const stride = el("still").checked ? 0 : Math.min(1, Math.abs(p.v) / 10);
   for (const side of [-1, 1]) {
-    const gait = side * Math.sin(t * 0.019) * stride;
+    const gait = side * Math.sin(pace) * stride;
     ctx.save();
     ctx.translate(side * 6, 9);
     ctx.rotate(
       grounded
         ? gait * 0.68
-        : Math.max(-0.9, Math.min(0.9, p.v * d * 0.044 + side * 0.26)),
+        : Math.max(-0.9, Math.min(0.9, p.v * d * 0.044 + side * (0.26+tuck*.42))),
     );
     box(-5, -3, 10, 13, ink, 4);
     box(-3, 0, 6, 8, side < 0 ? "#4c4b76" : "#7b83a9", 3);
     ctx.translate(
       0,
-      grounded ? 7 - Math.max(0, side * Math.cos(t * 0.019)) * stride * 4 : 6,
+      grounded ? 7 - Math.max(0, side * Math.cos(pace)) * stride * 5 : 7-tuck*3,
     );
-    ctx.rotate(grounded ? -gait * 0.42 : 0.32);
+    ctx.rotate(grounded ? -gait * 0.42 : .25+tuck*.42);
     box(-6, -3, 15, 9, ink, 4);
     box(-4, -2, 10, 4, side < 0 ? "#525d85" : c, 3);
     box(-3, 4, 10, 1, "#a8cbdf");
@@ -1902,7 +1915,7 @@ function pilot(p: Pilot, t: number) {
   const hurt = t - (injuries.get(p.id) ?? -999);
   const won = t - (victories.get(p.id) ?? -999) < 900;
   const shooting = t - (recoil.get(p.id) ?? -999) < 205;
-  const bob = motion ? -breath*.74 + (grounded ? Math.cos(t*.038)*stride : Math.sin(t*.007)*.75) : 0;
+  const bob = motion ? -breath*.74 + (grounded ? Math.cos(pace*2)*stride : Math.sin(t*.007)*.75) : 0;
   ctx.rotate(sway*.19-pump*.09);
   const flinch = motion ? Math.max(0, 1 - hurt / 180) : 0;
   ctx.translate(-flinch * 3, bob + flinch * 2);
@@ -1967,15 +1980,19 @@ function frame(t: number) {
   frames++;
   if (t-sampled >= 1000) {
     fps = Math.round(frames*1000/(t-sampled));
+    if(t-sampled<1500) quality.sample(fps,el("adaptive").checked);
+    canvas.dataset.quality=String(quality.level);
     sampled = t;
     frames = 0;
   }
   if (marker && marker.until <= state.t) marker = undefined;
   const w = innerWidth,
     h = innerHeight;
-  if (canvas.width !== w || canvas.height !== h) {
-    canvas.width = w;
-    canvas.height = h;
+  const ratio=quality.level===2 && w>=900 ? .8 : 1;
+  const rw=Math.round(w*ratio),rh=Math.round(h*ratio);
+  if (canvas.width !== rw || canvas.height !== rh) {
+    canvas.width = rw;
+    canvas.height = rh;
   }
   scale = Math.max(
     w / 1840,
@@ -2028,7 +2045,7 @@ function frame(t: number) {
   );
   // Keep the pilot outside the top HUD even at maximum thrust.
   cy = Math.min(cy, pose.y + (h / 2 - Math.min(166, h * 0.4)) / scale);
-  ctx.resetTransform();
+  ctx.setTransform(rw/w,0,0,rh/h,0,0);
   (state.arena ? orbit : backdrop)(
     ctx,
     cx,
@@ -2036,7 +2053,7 @@ function frame(t: number) {
     w,
     h,
     el("still").checked ? 0 : t,
-    el("low").checked,
+    reducedFX(),
   );
   kick *= 0.86;
   flash *= 0.84;
@@ -2061,9 +2078,9 @@ function frame(t: number) {
     ctx.stroke();
     ctx.restore();
   }
-  if(!el("low").checked) wildlife(ctx,cx,cy,w/scale,h/scale,el("still").checked?0:t,state.arena,state.storm);
+  if(!reducedFX()) wildlife(ctx,cx,cy,w/scale,h/scale,el("still").checked?0:t,state.arena,state.storm);
   terrain(ctx, land, cx, cy, w / scale, h / scale, el("still").checked ? 0 : t);
-  if (!el("low").checked) {
+  if (!reducedFX()) {
     const depth = Math.max(0, Math.min(1, (cy - 1450) / 400));
     ctx.save();
     if (depth) {
@@ -2078,10 +2095,18 @@ function frame(t: number) {
     }
     ctx.globalCompositeOperation = "lighter";
     for (const p of state.ps)
-      if (p.online && !p.dead && p.jet)
+      if (p.online && !p.dead && p.jet && Math.abs(p.x-cx)<w/scale/2+90 && Math.abs(p.y-cy)<h/scale/2+90)
         glow(ctx, p.x, p.y + 25, 86, "#3cc6ff65");
     for (const s of state.shots)
-      if (s.g) glow(ctx, s.x, s.y, 95, tint[s.g] + "50");
+      if (s.g && Math.abs(s.x-cx)<w/scale/2+100 && Math.abs(s.y-cy)<h/scale/2+100)
+        glow(ctx, s.x, s.y, 95, tint[s.g] + "50");
+    if(!el("dim").checked) for(const p of state.ps){
+      const heat=1-(t-(recoil.get(p.id)??-500))/115;
+      if(heat<=0 || p.dead || !p.online || Math.abs(p.x-cx)>w/scale/2+120 || Math.abs(p.y-cy)>h/scale/2+120) continue;
+      ctx.globalAlpha=Math.min(1,heat);
+      glow(ctx,p.x+Math.cos(p.a)*40,p.y+Math.sin(p.a)*40,74+p.g*9,"#ffb44276");
+    }
+    ctx.globalAlpha=1;
     if (!el("dim").checked)
       for (const f of fx)
         if (f.kind === "boom") {
@@ -2101,7 +2126,7 @@ function frame(t: number) {
     if (!el("still").checked) fragments(ctx, land, dt);
     else resetChips();
   } else resetChips();
-  if (!el("still").checked && !el("low").checked)
+  if (!el("still").checked && !reducedFX())
     weather(ctx, land, state.ps, cx, cy, w / scale, h / scale, t, dt);
   else clearWeather();
   hazards(el("still").checked ? 0 : t, w / scale, h / scale);
@@ -2120,7 +2145,7 @@ function frame(t: number) {
     const b=state.titan, old=previous.titan;
     const k=old && dist(old,b)<100 ? Math.max(0,Math.min(1,(t-last)/50)) : 1;
     titanArt(ctx,old && k<1 ? {...b,x:old.x+(b.x-old.x)*k,y:old.y+(b.y-old.y)*k}:b,
-      state.arena,el("still").checked?0:t,state.t,el("low").checked);
+      state.arena,el("still").checked?0:t,state.t,reducedFX());
   }
   if (marker) {
     ctx.save();
@@ -2211,7 +2236,10 @@ function frame(t: number) {
     label(guns[d.g], 0, -24, 11);
     ctx.restore();
   }
-  const blend = Math.max(0, Math.min(1, (t - last) / 50));
+  const interval=local?50:cadence.window;
+  const blend = Math.max(0, Math.min(1, (t - last) / interval));
+  // Conceal a short missing packet only. Never feed projected positions into gameplay.
+  const coast=local?0:Math.min(.5,Math.max(0,(t-last-interval)/50));
   function interp<T extends { x: number; y: number }>(p: T, old?: T) {
     return !old || Math.hypot(old.x - p.x, old.y - p.y) > 185
       ? p
@@ -2228,6 +2256,10 @@ function frame(t: number) {
     if (p.dead || !p.online) continue;
     const visible = p.id === id ? pose :
       interp(p, previous.ps.find((o) => o.id === p.id && !o.dead));
+    if(coast && p.id!==id && visible!==p && !p.dashTime){
+      const x=p.x+coast*p.v,y=p.y+coast*p.w;
+      if(land.clear(x,y)){visible.x=x;visible.y=y}
+    }
     if (!local) drawnPilots.set(p.id, visible);
     pilot(visible, t);
   }
@@ -2255,7 +2287,7 @@ function frame(t: number) {
     ctx.lineTo(1, -3);
     ctx.lineTo(1, 3);
     ctx.fill();
-    if (s.g && s.g !== 2) {
+    if (s.g && s.g !== 2 && !reducedFX()) {
       for (let i = 0; i < 8; i++) {
         const dx = -18 - i * 9,
           dy = Math.sin(t * 0.013 + i) * 4,
@@ -2340,7 +2372,7 @@ function frame(t: number) {
         box(i*29-8,y+6,16,4,"#88ffc2");
       }
     } else if (f.kind === "dust" || f.kind === "land") {
-      spray(ctx, land, f.x, f.y, u, f.kind === "land", el("low").checked);
+      spray(ctx, land, f.x, f.y, u, f.kind === "land", reducedFX());
     } else if (f.kind === "warp") {
       riftBurst(u, f.z);
     } else if (f.kind === "ko") {
@@ -2379,6 +2411,15 @@ function frame(t: number) {
       ctx.lineTo(f.z - f.x, f.name - f.y);
       ctx.stroke();
     } else if (f.kind === "fire") {
+      if(f.z<=2 && !reducedFX() && !el("still").checked){
+        ctx.save();
+        ctx.translate(13*Math.cos(f.angle)-u*32*Math.sign(Math.cos(f.angle)),5-80*u+115*u*u);
+        ctx.rotate(u*12);
+        box(-5,-2,10,5,"#3a2235",1);
+        box(-4,-1,8,3,f.z===1?"#ff5c38":"#ffcc51");
+        box(-4,-1,2,3,"#fff0ba");
+        ctx.restore();
+      }
       ctx.rotate(f.angle);
       if (u < 0.35 && !el("dim").checked) {
         const flash = (1 - u / 0.35) * (f.z === 2 ? 47 : f.z ? 33 : 20);
@@ -2404,13 +2445,13 @@ function frame(t: number) {
       }
       box(15 - u * 32, 8 + u * u * 74, 8, 4, "#ffc54e");
     } else {
-      if (big) detonate(ctx, f.z, u, el("low").checked, el("dim").checked);
+      if (big) detonate(ctx, f.z, u, reducedFX(), el("dim").checked);
     }
     ctx.restore();
     return true;
   });
-  ctx.resetTransform();
-  if (!state.arena && !el("low").checked)
+  ctx.setTransform(rw/w,0,0,rh/h,0,0);
+  if (!state.arena && !reducedFX())
     foreground(ctx, cx, cy, w, h, el("still").checked ? 0 : t);
   if (!el("dim").checked && flash > 0.01) {
     ctx.globalAlpha = flash;

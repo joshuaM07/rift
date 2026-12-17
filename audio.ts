@@ -11,7 +11,18 @@ function mix() {
   sfx.gain.value = value("sfx");
   music.gain.value = value("music") * 0.25;
 }
-let panorama = 0;
+let panorama = 0, attenuation=1;
+let wet:GainNode, ambience:GainNode, wind:BiquadFilterNode;
+let previousZone=-1;
+export function environment(y:number,station:boolean,active:boolean) {
+  if(!ac)return;
+  const zone=!active?0:station?3:y>1550?2:1;
+  if(zone===previousZone)return;
+  previousZone=zone;
+  wet.gain.setTargetAtTime([0,.018,.18,.105][zone],ac.currentTime,.22);
+  ambience.gain.setTargetAtTime([0,.082,.055,.04][zone],ac.currentTime,.35);
+  wind.frequency.setTargetAtTime([180,450,130,780][zone],ac.currentTime,.34);
+}
 function tone(
   f: number,
   end: number,
@@ -31,7 +42,7 @@ function tone(
     pan.connect(bus);
   } else g.connect(bus);
   g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(amp, t + 0.007);
+  g.gain.linearRampToValueAtTime(amp*(bus===sfx?attenuation:1), t + 0.007);
   g.gain.exponentialRampToValueAtTime(0.001, t + d);
   if (type === "noise") {
     const o = ac.createBufferSource(),
@@ -71,6 +82,23 @@ export function unlock() {
   noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
   const b = noise.getChannelData(0);
   for (let i = 0; i < b.length; i++) b[i] = Math.random() * 2 - 1;
+  // One filtered return for the whole scene, independent of pilot count.
+  const echo=ac.createDelay(.3), filter=ac.createBiquadFilter(),feedback=ac.createGain();
+  echo.delayTime.value=.124;
+  filter.frequency.value=1750;
+  feedback.gain.value=.25;
+  wet=ac.createGain();
+  wet.gain.value=0;
+  sfx.connect(filter).connect(echo).connect(wet).connect(master);
+  echo.connect(feedback).connect(echo);
+  const bed=ac.createBufferSource();
+  bed.buffer=noise;bed.loop=true;
+  wind=ac.createBiquadFilter();
+  wind.type="bandpass";wind.Q.value=.72;
+  ambience=ac.createGain();ambience.gain.value=0;
+  bed.connect(wind).connect(ambience).connect(sfx);
+  bed.start();
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)environment(0,false,false)});
   mix();
   document.addEventListener("input", mix);
   document.addEventListener("click", (e) => {
@@ -105,10 +133,12 @@ let combat = false;
 export function intensity(active: boolean) {
   combat = active;
 }
-export function sound(kind: string, g = 0, pan = 0) {
+export function sound(kind: string, g = 0, pan = 0, range=0) {
+  attenuation=Math.max(.14,1-range/840);
   panorama = Number.isFinite(pan) ? Math.max(-0.92, Math.min(0.92, pan)) : 0;
   play(kind, g);
   panorama = 0;
+  attenuation=1;
 }
 function play(kind: string, g: number) {
   switch (kind) {
@@ -147,6 +177,10 @@ function play(kind: string, g: number) {
         );
       break;
     case "fire":
+      if(g===1){
+        tone(1300,90,.095,.27,"noise",.27);
+        tone(580,150,.074,.25,"triangle",.41);
+      }
       if (g === 2) {
         tone(87, 33, 0.32, 0.9);
         tone(3400, 1, 0.15, 0.3, "noise", 0.18);

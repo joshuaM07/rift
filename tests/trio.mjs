@@ -15,7 +15,7 @@ function connect(c, token) {
   w.bytes = 0;
   w.post = (m) => w.send(JSON.stringify({ ...m, version: 6 }));
   w.on("open", () =>
-    w.post({ type: "join", name: "Bot", power: 0, helm:c+1, c, token, tactical:true, compact: c !== 0 }),
+    w.post({ type: "join", name: "Bot", power: 0, helm:c+1, c, token, tactical:true, compact: c !== 0, tracks:c===1 }),
   );
   w.on("message", (data) => {
     bytes += data.length;

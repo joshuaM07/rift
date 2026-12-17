@@ -644,3 +644,53 @@ test("Knockout separates gun, lands on terrain and leaves pilot untouched",()=>{
   assert(Math.abs(Math.hypot(head.x-hips.x,head.y-hips.y)-21)<3);
   assert.deepEqual(p,saved);
 });
+
+import {Cadence,Quality} from "../pacing.ts";
+test("Auto quality tolerates spikes and recovers slowly",()=>{
+  const q=new Quality();
+  assert.equal(q.sample(24,true),0);
+  assert.equal(q.sample(60,true),0);
+  for(const fps of [41,43,40,39]) q.sample(fps,true);
+  assert.equal(q.level,2);
+  for(let i=0;i<9;i++) q.sample(60,true);
+  assert.equal(q.level,2);
+  assert.equal(q.sample(60,true),1);
+  assert.equal(q.sample(40,false),0);
+});
+test("Packet jitter compensation is bounded and resets on stale gaps",()=>{
+  const cadence=new Cadence();
+  for(let i=0;i<120;i++) cadence.sample(i%2?97:3);
+  assert(cadence.window>50 && cadence.window<=67);
+  assert(cadence.correction<=125);
+  cadence.sample(1200);
+  assert.equal(cadence.window,50);
+});
+test("Large Siege lobbies keep human pilots, balanced sides and no additional AI",()=>{
+  for(const arena of [0,1]){
+    const g=new Game();
+    g.arena=arena;
+    g.mode=5;
+    g.ps=Array.from({length:15},(_,i)=>player(i+1,"Human "+i,i%8,0));
+    g.start(7,1,3);
+    assert.equal(g.ps.length,15);
+    assert.equal(g.brains.size,0);
+    for(const team of [0,1]) assert(g.ps.filter(p=>p.team===team).length>=7);
+    for(const p of g.ps) assert(g.l.clear(p.x,p.y));
+  }
+});
+
+import {Encoder,expand} from "../wire.ts";
+test("Tracked projectiles preserve exact state through reorder, reflection and resync",()=>{
+  const enc=new Encoder(true);
+  const shot={id:1,g:1,x:8,y:9,v:14,w:2,life:20,bounce:0};
+  const a={...shot,uid:1}, b={...shot,uid:2};
+  let base;
+  for(const shots of [[a,b],[{...b,x:9.815,life:19}],[{...b,id:3,bounce:1,v:-14},a],[],[b]]){
+    const frame={ps:[],shots,drops:[],vaults:[]};
+    const sent=JSON.parse(enc.encode(frame));
+    if(shots[0]?.life===19) assert(Array.isArray(sent.shots[0]));
+    base=expand(base,sent);
+    assert.deepEqual(base,frame);
+    if(shots[0]?.bounce===1) enc.base={};
+  }
+});

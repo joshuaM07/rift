@@ -75,3 +75,11 @@ Choose Standard, Boss only, Storms only or Boss + storms before solo play or as 
 Storms affect all pilots for 12 seconds. Jet surge refills fuel, Power rush accelerates cooldowns and Second wind restores health. Consecutive storms always differ.
 
 Run `CHAOS=3 MODE=5 FIGHT_MS=31000 node tests/trio.mjs` against the local Wrangler server for a six-pilot Siege sync and reconnect check. Run `python tests/chaos.py` with Playwright and CHROME pointing at Chromium for both maps.
+
+### Frame pacing and room checks
+
+Private rooms accept up to 15 pilots. Starting a match with bots fills only the first eight slots. Hosts start with zero bots. Hit detection, scoring and terrain edits remain authoritative. The tracked projectile format sends positions and lifetimes with stable IDs. It sends complete projectile records on creation, reflection and baseline resets. Older clients retain the previous wire format.
+
+Auto quality is enabled by default in settings. Two slow seconds lower the effects budget. A second drop reduces the internal canvas resolution on wide screens. Ten fast seconds restore one step. The tactical map shows FPS and the active automatic reduction. Low effects remains an independent manual override.
+
+Run `bash tests/release.sh` with Node, Python Playwright, curl and CHROME set to the Chromium executable. It builds the game, checks simulation and projectile fidelity, runs the desktop and touch tests, exercises recovery with three clients and three bots, and holds a 15-socket local Siege for 100 seconds. Run the browser benchmark on the same device before and after graphics changes. It samples a 13-second solo fight, so GPU, scene content and browser scheduling affect results. The socket benchmark measures delivery and continuity from one machine. It does not measure frame rates on separate players' devices.
