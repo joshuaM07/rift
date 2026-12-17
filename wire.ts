@@ -1,16 +1,39 @@
 // All compact peers receive the same ordered baseline. Events and terrain edits stay whole.
+const settings=["arena","mode","unlimited","chaos","winner","crown","control","held","storm","stormEnd","nextAward","rev"] as const;
+const motion=["x","y","v","w","a","fuel"] as const;
 const rows = ["ps", "shots", "drops", "vaults", "hazards"] as const;
 type Row = Record<string, unknown>;
 type Base = Partial<Record<typeof rows[number], Row[]>>;
 export class Encoder {
   readonly tracks:boolean;
-  constructor(tracks=false) {this.tracks=tracks}
+  readonly light:boolean;
+  constructor(tracks=false,light=false) {this.tracks=tracks;this.light=light}
   base: Base = {};
+  previous:Row={};
   encode(frame: any) {
     const out = { ...frame, delta: true };
+    if(this.light){
+      out.light=true;
+      for(const key of settings){
+        if(this.base.ps && frame[key]===this.previous[key])delete out[key];
+        this.previous[key]=frame[key];
+      }
+    }
     for (const key of rows) {
       const old = this.base[key];
-      const next: Row[] = frame[key];
+      let next: Row[] = frame[key];
+      // Limit precision only on the outbound copy, never on physics or hit tests.
+      if(this.light && next && (key==="ps"||key==="shots")){
+        next=next.map(row=>{
+          const copy={...row};
+          for(const field of motion){
+            const n=copy[field];
+            if(typeof n==="number")copy[field]=Math.round(n*1000)/1000;
+          }
+          return copy;
+        });
+        out[key]=next;
+      }
       if(!next){delete this.base[key];continue}
       this.base[key] = next.map(row => ({ ...row }));
       // Array indices shift whenever a projectile expires. Keep authoritative
@@ -41,6 +64,10 @@ export class Encoder {
 export function expand(base: any, frame: any) {
   if (!frame.delta) return frame;
   delete frame.delta;
+  if(frame.light){
+    delete frame.light;
+    if(base)for(const k of settings)if(!(k in frame)&&k in base)frame[k]=base[k];
+  }
   if(frame.tracks){
     delete frame.tracks;
     const byId=new Map<number,Row>(base.shots.map((s:any)=>[s.uid,s]));

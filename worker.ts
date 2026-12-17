@@ -50,6 +50,8 @@ export class Room {
   compact = new WeakSet<WebSocket>();
   encoder = new Encoder();
   tracks = new WeakSet<WebSocket>();
+  light = new WeakSet<WebSocket>();
+  lean = new Encoder(true,true);
   tracked = new Encoder(true);
   peers = new Map<number, WebSocket>();
   leases = new Map<number, number>();
@@ -110,7 +112,8 @@ export class Room {
         )
           return ws.close(4001, "Invalid pilot");
         if (m.tactical === true) this.tactical.add(ws);
-        if(m.tracks===true) this.tracks.add(ws);
+        if(m.light===true)this.light.add(ws);
+        else if(m.tracks===true) this.tracks.add(ws);
         else if (m.compact === true) this.compact.add(ws);
         const old = this.tokens.get(m.token);
         if (!old && g.ps.length >= 15) return ws.close(4002, "Room full");
@@ -124,6 +127,7 @@ export class Room {
         const prior = this.peers.get(id);
         this.peers.set(id, ws);
         prior?.close(4004, "Connected elsewhere");
+        g.grace.delete(id);
         if (old) g.ps.find((p) => p.id === id)!.online = true;
         else {
           const p = player(id, m.name.trim().slice(0, 14), m.c, m.power);
@@ -211,6 +215,7 @@ export class Room {
       this.peers.delete(id);
       g.inputs.delete(id);
       g.ps.find((p) => p.id === id)!.online = false;
+      g.grace.set(id,g.t+240);
       if (id === g.host) g.host = this.peers.keys().next().value || 0;
       this.send();
       if (!this.peers.size) {
@@ -227,6 +232,7 @@ export class Room {
         setTimeout(() => {
           this.leases.delete(id);
           if (!this.peers.has(id)) {
+            g.grace.delete(id);
             g.ps = g.ps.filter((p) => p.id !== id);
             for (const [k, v] of this.tokens)
               if (v === id) this.tokens.delete(k);
@@ -250,6 +256,7 @@ export class Room {
   sync(w: WebSocket) {
     this.encoder.base = {};
     this.tracked.base = {};
+    this.lean.base = {};
     this.write(w, JSON.stringify({ ...this.game.state(), full: this.game.edits }));
   }
   write(w: WebSocket, data: string) {
@@ -269,9 +276,10 @@ export class Room {
     };
     this.last = g.edits.length;
     g.events = [];
+    let lean:string|undefined;
     let full: string | undefined, compact: string | undefined, tracked: string | undefined;
     for (const w of this.peers.values()) {
-      this.write(w, this.tracks.has(w) ? (tracked ??= this.tracked.encode(frame)) : this.compact.has(w)
+      this.write(w, this.light.has(w)?(lean??=this.lean.encode(frame)):this.tracks.has(w) ? (tracked ??= this.tracked.encode(frame)) : this.compact.has(w)
         ? (compact ??= this.encoder.encode(frame))
         : (full ??= JSON.stringify(frame)));
     }

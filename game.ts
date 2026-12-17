@@ -254,6 +254,7 @@ export function move(p: Pilot, i: Input, l: Land,t=0,unlimited=false) {
 type Field = Point & { g: number; id: number; left: number };
 export class Game {
   arena = 0;
+  grace=new Map<number,number>();
   unlimited=false;
   flags:Flag[]=[]; contested=false;
   get shards() {
@@ -648,7 +649,7 @@ export class Game {
     this.winner = -1;
     this.orders.clear();
     for (const p of this.ps) p.team = -1;
-    this.flags=[];this.contested=this.ps.length>1;
+    this.grace.clear();this.flags=[];this.contested=this.ps.filter(p=>p.online).length>1;
     if(this.mode===5||this.mode===8)this.prepareSiege();
     if(this.mode===8){
       this.flags=this.bases.map(({x,y})=>({x,y,home:{x,y},carrier:0,score:0,reset:0}));

@@ -226,7 +226,7 @@ function join() {
   let heard = performance.now();
   const watchdog = setInterval(() => {
     if (socket !== ws || socket.readyState >= 2) return;
-    if (socket.readyState === 1 && state.phase !== 1 && baseline) return;
+    if(document.hidden){heard=performance.now();return}
     if (baseline && !document.hidden && socket.bufferedAmount < 1024) send({type:"probe",stamp:performance.now()});
     // Connecting and receiving the initial terrain can take longer than a live tick gap.
     const deadline = socket.readyState === 0 ? 35000 : baseline ? 8000 : 15000;
@@ -246,7 +246,7 @@ function join() {
     heard = performance.now();
     send({
       type: "join",
-      compact: true, tracks:true,
+      compact: true, tracks:true, light:true,
       helm: choice("helm"), skinTrail: trail,
       tactical: true,
       name: nick.value || "Pilot",
@@ -259,6 +259,7 @@ function join() {
     if (socket !== ws) return;
     const m = JSON.parse(e.data);
     if (m.pong !== undefined) {
+      if(state.phase!==1)heard=performance.now();
       latency = Math.round(performance.now()-m.pong);
       return;
     }

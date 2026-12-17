@@ -34,9 +34,13 @@ export function advance(g:Game){
    if(leader&&(leader.k>=6||t>=4200))end(leader.id);
  }
  if(m===7){
-   if(!active.some(p=>p.team===0))end(1);
+   const held=(team:number)=>g.ps.some(p=>!p.online&&p.team===team&&(g.grace.get(p.id)??0)>t);
+   if(!active.some(p=>p.team===0)&&(!held(0)||t>=4200))end(1);
    else if(t>=4200)end(0);
-   else if(!active.some(p=>p.team===1)&&active.length>1)active[0].team=1;
+   else if(!active.some(p=>p.team===1)&&!held(1)&&g.contested){
+     if(active.length===1)end(0);
+     else if(active.length>1)active[0].team=1;
+   }
  }
  if(m===8){
    for(const [side,f] of g.flags.entries()){
@@ -62,6 +66,7 @@ export function advance(g:Game){
  }
  if(m===9){
    const alive=active.filter(p=>!p.dead);
+   if(t<4200&&alive.length<=1&&g.ps.some(p=>!p.online&&!p.dead&&(g.grace.get(p.id)??0)>t))return;
    if((g.contested&&alive.length<=1)||!alive.length||t>=4200)end(alive.length===1?alive[0].id:-1);
  }
 }

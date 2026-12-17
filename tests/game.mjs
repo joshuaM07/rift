@@ -938,3 +938,26 @@ test("Lava and shrinking ring deal authoritative damage",()=>{
  const g=expansion(9,2),p=g.ps[0];g.t=100;p.y=4300;advance(g);
  assert.ok(p.h<100);const h=p.h;g.t=3000;p.x=500;p.y=500;advance(g);assert.ok(p.h<h);
 });
+
+test("Light snapshots stay within half a thousandth and save bandwidth",()=>{
+ const g=expansion(8),lean=new Encoder(true,true),old=new Encoder(true);
+ let base,bytes=0,prior=0;
+ for(let i=0;i<150;i++){
+   const p=g.ps[0];p.x=850+Math.sin(i)*190;p.a=i/Math.PI;
+   for(const pilot of g.ps){pilot.y=900+Math.sin(i)*23;pilot.v=Math.cos(i)*12;pilot.w=Math.sin(i)*4}
+   const exact=p.x,frame=g.state();
+   const line=lean.encode(frame);bytes+=line.length;prior+=old.encode(frame).length;
+   base=expand(base,JSON.parse(line));
+   assert.equal(p.x,exact);assert.ok(Math.abs(base.ps[0].x-exact)<.000501);
+   assert.equal(base.ps[0].id,p.id);
+   assert.equal(base.mode,8);assert.equal(base.rev,frame.rev);
+   if(i===75)lean.base={};
+ }
+ assert.ok(bytes<prior*.85);
+});
+for(const mode of [7,9])test("Brief network loss preserves round in mode "+mode,()=>{
+ const g=expansion(mode),p=g.ps.find(p=>p.team!==1);
+ p.online=false;g.grace.set(p.id,240);g.t=239;advance(g);
+ assert.equal(g.phase,1);p.online=true;g.grace.delete(p.id);advance(g);
+ assert.equal(g.phase,1);p.online=false;advance(g);assert.equal(g.phase,2);
+});
