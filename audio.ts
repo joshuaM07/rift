@@ -142,6 +142,11 @@ export function sound(kind: string, g = 0, pan = 0, range=0) {
 }
 function play(kind: string, g: number) {
   switch (kind) {
+    case "chirp":
+      tone(650+g*80,180,.13,.034,"triangle");break;
+    case "riftcall":
+      for(let i=0;i<5;i++){tone(74-i*6,36,1,.13,"sawtooth",i*.22);tone(294,147,.65,.08,"triangle",i*.22)}
+      break;
     case "burn":
       tone(840,100,.7,.51,"noise");
       tone(142,49,.53,.32,"triangle");

@@ -6,7 +6,7 @@
   /><link rel="manifest" href="/app.webmanifest" /><meta
     name="theme-color"
     content="#16122c"
-  /><title>Rift Riot • Absolute Chaos</title>
+  /><title>Rift Riot • Corruption</title>
   <style>
     * {
       box-sizing: border-box;
@@ -141,39 +141,6 @@
       pointer-events: none;
       display: none;
       user-select: none;
-    }
-    #pads i {
-      position: absolute;
-      width: 92px;
-      height: 92px;
-      bottom: max(18px, env(safe-area-inset-bottom));
-      border: 2px solid #ffffff99;
-      border-radius: 50%;
-      background: #14173466;
-      display: grid;
-      place-items: center;
-      font: 900 11px system-ui;
-    }
-    #pads i:nth-child(n + 3) {
-      width: 54px;
-      height: 54px;
-      background: #141734bf;
-    }
-    #pads i:first-child {
-      left: max(24px, env(safe-area-inset-left));
-    }
-    #pads i:nth-child(2) {
-      right: max(24px, env(safe-area-inset-right));
-    }
-    #pads i:nth-child(3) {
-      left: 126px;
-    }
-    #pads i:nth-child(4) {
-      right: 126px;
-    }
-    #pads i:nth-child(5) {
-      right: 45px;
-      bottom: 118px;
     }
     @media (pointer: coarse) {
       main[hidden] ~ #pads {
@@ -514,14 +481,6 @@
     #board .cap {
       margin: 0 0 8px;
     }
-    #pads i:nth-child(6) {
-      left: 45px;
-      bottom: 118px;
-    }
-    #pads i {
-      box-shadow: inset 0 0 16px #8afaff35;
-      border-color: #ffffff80;
-    }
     #settings {
       z-index: 4;
     }
@@ -735,6 +694,7 @@
   </style><link rel="stylesheet" href="/deck.css">
   <canvas></canvas>
   <button id="access" hidden></button>
+  <button id="ritual" hidden></button>
   <aside id="lock" hidden>
     <small id="seconds"></small>
     <p id="sequence"></p>
@@ -744,7 +704,7 @@
     </div>
     <small>EXPOSED WHILE DECODING</small>
   </aside>
-  <main id="deck"><span id="release">RIFT RIOT　/　v28</span><button id="upgrade" hidden>Update ready • Restart</button>
+  <main id="deck"><span id="release">RIFT RIOT　/　v29</span><button id="upgrade" hidden>Update ready • Restart</button>
     <aside id="hero">
       <h1>RIFT <b>RIOT</b></h1>
       <img src="/hero.webp" alt="Jetpack pilot" /><small
@@ -759,7 +719,7 @@
           <option>Blink</option><option>Reversal</option><option>Overdrive</option>
           <option>Cloak</option><option>Gravity flip</option><option>Decoy</option><option>Time field</option></select>
           <select id="helm" aria-label="Helmet"><option>Class helm</option><option>Halo</option><option>Oni</option><option>Star crown</option></select></div>
-        <select id="gadget" aria-label="Gadget"><option>Grappling hook</option><option>Flamethrower</option><option>Sticky bomb</option><option>Ricochet rifle</option><option>Lightning cannon</option><option>Orbital strike</option></select>
+        <div><select id="pet" aria-label="Rift companion"><option>Pyrofang</option><option>Voltik</option><option>Wraith</option><option>Bulwark</option><option>Leech</option><option>Fenrir</option><option>Voidling</option><option>Frostbite</option></select><select id="gadget" aria-label="Gadget"><option>Grappling hook</option><option>Flamethrower</option><option>Sticky bomb</option><option>Ricochet rifle</option><option>Lightning cannon</option><option>Orbital strike</option></select></div>
         <button id="queue"><svg viewBox="0 0 20 20"><path d="M3 1L19 10L3 19Z"/></svg>Quick Play<span>Online • 2–15</span></button>
         <div id="playnet"><button id="create">Host room</button><input id="code" maxlength="10" aria-label="Room code" placeholder="Room code"><button id="join" class="alt">Join</button></div>
         <small id="botlabel" class="capline">Solo match<span>vs bots</span></small>
@@ -831,16 +791,22 @@
     </section>
   </main>
   <aside id="pads">
-    <i>MOVE ↑ JET</i><i>AIM + FIRE</i><i>JET</i><i>POWER</i><i>SWAP</i
-    ><i>DASH</i><i>GEAR</i><i>MELEE</i>
+    <i>POWER</i><i>SWAP</i><i>DASH</i><i>GEAR</i><i>MELEE</i>
   </aside>
   <aside hidden id="board"></aside>
   <button aria-label="Settings" id="settings">⚙</button>
   <dialog id="prefs">
+    <details id="guide"><summary>Companions &amp; corruption</summary>
+    <p>Left thumb moves. Drag up to fly or down to dive. Hold the right side to fire and drag to aim. Tap the map to mark a destination.</p>
+    <p>Companions grow through combat and survival. Pyrofang burns, Voltik chains lightning, Wraith ambushes from behind, Bulwark absorbs damage, Leech heals, Fenrir hunts wounded pilots, Voidling pulls and Frostbite slows.</p>
+    <p>Spend one gem to wake a downed pet. At a gate, spend three to summon a wyrm. Interrupt an enemy ritual up close to steal a gem. Use G or tap the purple action. Bring two allied Apex pets together to fuse.</p>
+    <p>In Siege, Infection or Capture the Flag, kill the Corrupted and stand in the crystal for four seconds without taking damage. Ascension grants 30 seconds of extra power. Crack vaults for temporary forms and one experimental Gear shot.</p>
+    <p>Five KOs with one weapon unlock your chosen mutation. Change it before entering a match.</p></details>
+    <select id="mutation" aria-label="Mutation after five KOs"><option>5 KOs • Hellhound</option><option>5 KOs • Judgement</option><option>5 KOs • Vampire</option><option>5 KOs • Fracture</option><option>5 KOs • Hydra</option></select>
     <strong id="pausetitle">Flight deck</strong>
     <p>
       A/D move • W or Space to jump, hold to fly • Mouse fire<br />E swap • Q
-      power • R gadget • X melee • Shift dash • S dive • F gear, vault or gate • 1–3 runes • Tab
+      power • R gadget • X melee • Shift dash • S dive • G ritual or revive • F gear, vault or gate • 1–3 runes • Tab
       scores
     </p>
     <label

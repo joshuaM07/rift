@@ -6,6 +6,8 @@ import {activate,drumHit,hazard,rupture,updateHazards,type Hazard} from "./arsen
 import type {Cause} from "./finish.ts";
 import {district} from "./districts.ts";
 import {contactHit,type Impact} from "./finish.ts";
+import {hazard as seedHazard} from "./arsenal.ts";
+import {waterline,riftColumn,mutations,fresh,atAltar,experiment,grow,notice,relic,rivalry,soulStep,type Mana} from "./soul.ts";
 import { chaosStep, woundTitan, type Titan } from "./chaos.ts";
 import {
   pads,
@@ -73,7 +75,7 @@ export function player(id: number, name: string, c: number, power: number) {
   return {
     id,
     name,
-    team: -1, preferred:-1,
+    pet:0,choice:0,...fresh(), team: -1, preferred:-1,
     kit:0, kitAt:0, fistAt:0, star:false,slow:false,
     helm: 0, skinTrail: 0, raid: 0, trophies: 0,
     coreDamage: 0,
@@ -162,7 +164,7 @@ export class Land {
   apply([n, x, y, r]: Edit) {
     if (n <= this.rev) return true;
     if (n !== this.rev + 1) return false;
-    this.rev = n;
+    this.rev = n;const fill=r<0;r=Math.abs(r);
     for (
       let j = Math.max(0, (y - r) >> 2);
       j < Math.min(H / 4, (y + r) / 4);
@@ -177,14 +179,14 @@ export class Land {
           (4 * i - x) ** 2 + (4 * j - y) ** 2 <= r * r &&
           !(j >= 175 && j < 179 && Math.abs(i - 38) < 15)
         )
-          this.cells[j * (W / 4) + i] = 0;
+          this.cells[j * (W / 4) + i] = +fill;
       }
     return true;
   }
 }
-export function move(p: Pilot, i: Input, l: Land,t=0,unlimited=false) {
+export function move(p: Pilot, i: Input, l: Land,t=0,unlimited=false,living=false) {
   if(l.arena===4&&p.y<1950)p.v+=stormWind(t)*2;
-  if(unlimited)p.fuel=100;
+  if(unlimited||p.asc>t)p.fuel=100;
       p.a = i.a;
   if (p.dashCd > 0) p.dashCd--;
   if (i.dash && !p.dashCd) {
@@ -225,13 +227,21 @@ export function move(p: Pilot, i: Input, l: Land,t=0,unlimited=false) {
   const current=l.arena>=2?null:district(l.arena,p.x,p.y);
   if(current===1 && !i.dive)p.v=Math.min(31,p.v+5);
   if(current===2 && !p.jet)p.w=(p.w-.88)*.91;
+  if(living&&t%960>=660){
+    if(l.arena!==2&&p.y>waterline(t)){p.v*=.82;p.w=p.w*.76-(i.dive?0:2.6)}
+    if(!i.dive&&Math.abs(p.x-riftColumn(t))<390)p.w=Math.max(-18,p.w-3.6);
+  }
   if (i.dive && !p.jet) p.w = Math.min(26, p.w + 5);
   if (p.dashTime > 0) {
     p.dashTime--;
     p.v = 30 * p.dashDir;
     p.w *= 0.25;
   }
-  if(p.slow){p.v*=.56;p.w*=.56}
+  if(p.morph>t&&p.form===1&&p.dashTime===3){
+    for(let i=150;i>=45;i-=15)if(l.clear(p.x+i*p.dashDir,p.y)){p.x+=i*p.dashDir;break}
+  }
+  if(p.morph>t&&p.form===3)p.v*=.8;
+  if(p.slow||p.freeze>t){p.v*=.56;p.w*=.56}
   const steps = Math.ceil(Math.max(Math.abs(p.v), Math.abs(p.w)) / 3);
   for (let s = 0; s < steps; s++) {
     if (l.clear(p.x + p.v / steps, p.y)) p.x += p.v / steps;
@@ -255,6 +265,8 @@ type Field = Point & { g: number; id: number; left: number };
 export class Game {
   arena = 0;
   grace=new Map<number,number>();
+  private lastStrike=new Map<number,number>();
+  living=false;mana:Mana|null=null;
   unlimited=false;
   flags:Flag[]=[]; contested=false;
   get shards() {
@@ -337,10 +349,21 @@ export class Game {
       this.phase !== 1 ||
       !Number.isInteger(key) ||
       key < 0 ||
-      key > 4
+      key > 5
     )
       return;
     const home = this.bases[p.team];
+    if(key===5){
+      if(!this.living||this.mana?.owner===id||p.ritual||this.vaults.some(v=>v.owner===id))return;
+      if(p.nap>this.t&&p.gems){p.gems--;p.nap=0;notice(this,p,"Companion revived");return}
+      const victim=this.ps.find(q=>q.ritual&&q.online&&q!==p&&(p.team<0||p.team!==q.team)&&dist(q,p)<76&&this.l.visible(q,p));
+      if(victim){
+        victim.ritual=0;victim.gems=Math.max(0,victim.gems-1);p.gems=Math.min(3,p.gems+1);
+        notice(this,p,"Ritual broken • Gem stolen");notice(this,victim,"Ritual hijacked");
+      }else if(atAltar(this,p)){p.ritual=this.t+60;p.safe=0;p.buff=0}
+      return;
+    }
+    if(p.ritual||this.mana?.owner===id)return;
     if (key === 0 && home && p.gems && home.hp < integrity && home.hp > 0 &&
         this.t < 4200 && this.t - home.hit >= 60 && dist(p,home) < 105 &&
         this.l.visible(p,home) && !this.vaults.some(v=>v.owner===p.id)) {
@@ -399,7 +422,7 @@ export class Game {
       p.g = p.slot = 4 + Math.floor(Math.random() * 2);
       p.ammo = 1;
       p.gems = Math.min(3, p.gems + 1);
-      p.h = 100;
+      p.h = Math.max(p.h,100);if(this.living)relic(this,p);
       this.events.push(["get", p.x, p.y, p.g, p.id]);
     }
   }
@@ -592,7 +615,7 @@ export class Game {
   start(count = 0, difficulty = 1, chaos = 0) {
     this.hazards=[];this.broken=0;
     this.chaos = Number.isInteger(chaos) && chaos>=0 && chaos<=3 ? chaos : 0;
-    this.titan = null;
+    this.titan = null;this.mana=null;this.lastStrike.clear();
     this.nextTitan = 200;
     this.nextStorm = 460 + Math.floor(Math.random()*120);
     this.storm = this.lastStorm = this.stormEnd = 0;
@@ -608,7 +631,7 @@ export class Game {
     for (let n = 0; n < num; n++) {
       const color = colors.findIndex((_, i) => !this.ps.some((p) => p.c === i));
       const bot = player(1000000 + n, botName(n), color, n % 3);
-      bot.bot = true;
+      bot.bot = true;bot.pet=n%8;
       bot.helm = (n+1)%4;
       this.ps.push(bot);
       this.brains.set(bot.id, new Brain());
@@ -628,7 +651,7 @@ export class Game {
     for (const p of this.ps)
       Object.assign(p, {
         x: 0,
-        kitAt:0,fistAt:0,star:false,slow:false,
+        ...fresh(),job:(p.id+this.arena)%4,kitAt:0,fistAt:0,star:false,slow:false,
         raid: 0, trophies: 0,
         coreDamage: 0,
         restored: 0,
@@ -669,9 +692,31 @@ export class Game {
   hurt(p: Pilot, id: number, h: number, v: number, w: number, hit?:Impact) {
     if (p.safe || p.dead) return;
     if(hit?.kind==="head") h*=1.25;
-    const dealt = Math.min(p.h, Math.ceil(h)),
-      attacker = this.ps.find((o) => o.id === id);
+    const attacker = this.ps.find((o) => o.id === id);
     if (attacker && attacker !== p && p.team >= 0 && attacker.team === p.team) return;
+    if(this.living){
+      if(p.pet===3&&p.nap<=this.t&&h<500){h*=.86;grow(this,p,3)}
+      if(p.morph>this.t&&p.form===3)h*=.62;
+      if(attacker&&attacker!==p){
+        if(attacker.asc>this.t)h*=1.35;
+        if(hit?.kind!=="pet"){
+          const a=attacker;
+          grow(this,a,a.pet===0&&hit?.kind==="blast"?10:
+            a.pet===1&&this.t-(this.lastStrike.get(a.id)??-100)<16?3:
+            a.pet===4&&h>=12?2:1);
+          this.lastStrike.set(a.id,this.t);
+          if((hit?.kind==="shot"||hit?.kind==="head"||hit?.kind==="blast")&&hit.g===a.mutGun){
+            if(a.mutant===0){p.burn=this.t+32;p.scorch=a.id}
+            if(a.mutant===1){v*=2.5;w*=2.5;h*=1.24;seedHazard(this,"bomb",p,a.id,10,-1)}
+            if(a.mutant===2&&!a.dead)a.h=Math.min(Math.max(a.h,100),a.h+4);
+          }
+        }
+      }
+      if(h>=45&&p.nap<=this.t)p.nap=this.t+130;
+      p.ritual=0;
+      if(this.mana?.owner===p.id)this.mana.owner=0;
+    }
+    const dealt=Math.min(p.h,Math.ceil(h));
     if (attacker && attacker !== p) attacker.damage += dealt;
     if(p.power===3)p.buff=0;
     p.regen = 105;
@@ -695,9 +740,18 @@ export class Game {
           o.id ===
           (id === p.id || id < 0 ? (this.t < p.until ? p.last : -1) : id),
       );
+      p.asc=p.dragon=p.morph=p.fusion=p.burn=p.ritual=0;
       p.deaths++;if(this.mode===7)p.team=1;
       p.streak = 0;
       if (killer) {
+        rivalry(this,p,killer);if(this.living&&hit?.g!==undefined&&hit.g>=0&&hit.g<=5&&killer.mutant<0){
+          const idx=hit.g,shift=idx*3;
+          killer.skill+=1<<shift;
+          if(((killer.skill>>shift)&7)===5){
+            killer.mutant=killer.choice;killer.mutGun=idx;
+            notice(this,killer,guns[idx]+" • "+mutations[killer.choice]);
+          }
+        }
         killer.k++;if(this.mode===6)equip(killer);
         if (!killer.dead) killer.streak++;
         killer.best = Math.max(killer.best, killer.streak);
@@ -708,7 +762,7 @@ export class Game {
       }
       if (this.t < p.until && killer?.id !== p.last) {
         const a = this.ps.find((o) => o.id === p.last);
-        if (a) a.assists++;
+        if (a) {a.assists++;if(a.pet===7)grow(this,a,12)}
       }
       p.dead = this.mode===7?28:42;
       this.events.push([
@@ -763,7 +817,8 @@ export class Game {
     if (this.phase !== 1) return;
     this.t++;
     updateHazards(this);
-    if (this.chaos) chaosStep(this);
+    if (this.chaos||this.living) chaosStep(this);
+    if(this.living)soulStep(this);
     if (this.arena===1)
       for (const [i, [x, y]] of coils.entries()) {
         const tick = phase(this.t, i);
@@ -851,6 +906,7 @@ export class Game {
         p.jet = false;
         continue;
       }
+      if(this.mana?.owner===p.id||p.ritual){p.v=p.w=0;p.jet=false;continue}
       if (i.q) {
         this.charge(p);
         i.q = false;
@@ -859,7 +915,7 @@ export class Game {
         if (!d.wait && dist(p, d) < 39 && this.l.visible(p, d)) {
           if (d.g === 6) {
             if (p.gems < 3) {
-              p.gems++;
+              p.gems++;if(p.pet===6)grow(this,p,14);
               p.fuel = 100;
               d.wait = 1200;
               this.events.push(["gem", p.x, p.y, 0, p.id]);
@@ -874,11 +930,11 @@ export class Game {
         i.e = false;
       }
       if(i.useKit || i.melee){
-        activate(this,p,!!i.melee);
+        if(i.useKit&&p.proto>=0)experiment(this,p);else activate(this,p,!!i.melee);
         i.useKit=i.melee=false;
       }
       const burst = i.dash && !p.dashCd;
-      move(p, i, this.l,this.t,this.unlimited);
+      move(p, i, this.l,this.t,this.unlimited,this.living);
       if (i.dash) i.dash = false;
       if (burst) this.events.push(["dash", p.x, p.y, p.dashDir, p.id]);
       if (p.y > H + 20) {
@@ -899,8 +955,8 @@ export class Game {
           for (let r = 0; r < 1850; r += 3) {
             x += 3 * v;
             y += 3 * w;
-            if (this.l.solid(x, y) || x < 0 || x >= W || y < 0 || y >= H) break;
-            if (y<1356 && drumHit(this,x,y,p.id))break;
+            if ((this.l.solid(x, y)&&!(p.mutant===3&&p.mutGun===3&&r<240)) || x < 0 || x >= W || y < 0 || y >= H) break;
+            if (drumHit(this,x,y,p.id))break;
             if (this.ignite(this.contact(x, y), p.id)) break;
             if (this.titan && Math.hypot(this.titan.x-x,this.titan.y-y)<52) {
               woundTitan(this,p.id,85);
@@ -928,7 +984,7 @@ export class Game {
         } else
           for (let k of g === 2
             ? [-0.21, -0.14, -0.07, 0, 0.07, 0.14, 0.21]
-            : [0]) {
+            : p.mutant===4&&p.mutGun===g?[-.11,0,.11]:[0]) {
             this.shots.push({
               uid: ++this.serial,
               id: p.id,
@@ -942,7 +998,7 @@ export class Game {
             });
           }
         this.events.push(["fire", p.x, p.y, g, p.id, i.a]);
-        p.delay = delays[g];
+        p.delay = p.asc>this.t||p.mutGun===g&&p.mutant>=0?Math.ceil(delays[g]*.7):delays[g];
         p.v -= v * (g ? 7 : 1);
         p.w -= w * (g ? 6 : 1);
         if (g && this.mode!==6 && !--p.ammo) p.g = 0;
@@ -957,6 +1013,7 @@ export class Game {
         s.y += s.w / n;
         if (s.x < 0 || s.x >= W || s.y < 0 || s.y > H) return false;
         const wall = this.l.solid(s.x, s.y);
+        if(wall&&s.life>(s.g===2?3:56)&&this.ps.some(o=>o.id===s.id&&o.mutant===3&&o.mutGun===s.g))continue;
         if(!wall && drumHit(this,s.x,s.y,s.id))return false;
         if (
           !wall &&
@@ -976,7 +1033,7 @@ export class Game {
               (o) => o.online && !o.dead && o.id !== s.id && (side < 0 || o.team !== side) && Math.abs(o.x-s.x)<22 && Math.abs(o.y-s.y)<22 && dist(o, s) < 22,
             );
         if (wall || p || coreHit || (this.titan && dist(s,this.titan)<52)) {
-          if (p && p.power === 1 && p.buff && s.bounce < 2) {
+          if (p && (p.guard>this.t||p.power === 1 && p.buff) && s.bounce < 2) {
             s.id = p.id;
             s.v *= -1;
             s.w *= -1;
@@ -1031,7 +1088,7 @@ export class Game {
       hazards:this.hazards,broken:this.broken,
       titan: this.titan, storm: this.storm, stormEnd: this.stormEnd, chaos: this.chaos,
       bases: this.bases,
-      winner: this.winner, unlimited:this.unlimited, flags:this.flags,
+      living:this.living,mana:this.mana,winner: this.winner, unlimited:this.unlimited, flags:this.flags,
       core: this.core,
       fields: this.fields,
       fuses: this.fuses,

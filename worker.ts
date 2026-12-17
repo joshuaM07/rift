@@ -131,6 +131,8 @@ export class Room {
         if (old) g.ps.find((p) => p.id === id)!.online = true;
         else {
           const p = player(id, m.name.trim().slice(0, 14), m.c, m.power);
+          if(Number.isInteger(m.mutation)&&m.mutation>=0&&m.mutation<5)p.choice=m.mutation;
+          if(Number.isInteger(m.pet)&&m.pet>=0&&m.pet<8){p.pet=m.pet;g.living=true}
           if([1,2,3,4,5].includes(m.kit))p.kit=m.kit;
           if ([1,2,3].includes(m.helm)) p.helm=m.helm;
           if ([1,2,3,4,5].includes(m.skinTrail)) p.skinTrail=m.skinTrail;

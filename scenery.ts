@@ -27,7 +27,8 @@ radar.width = 320;
 radar.height = 128;
 const map = radar.getContext("2d")!;
 export function invalidate(l: Land, op?: number[]) {
-  const [, x, y, r] = op || [0, W / 2, H / 2, W / 2 + 100];
+  const [, x, y, raw] = op || [0, W / 2, H / 2, W / 2 + 100];
+  const r=Math.abs(raw);
   if (!op) {
     chunks.clear();
     if (base.arena !== l.arena) base = new Land(l.arena);

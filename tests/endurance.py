@@ -19,7 +19,7 @@ with sync_playwright() as pw:
         const w=new WebSocket(path);
         peers.push(w);
         Object.assign(w,{bytes:0,gaps:[],tick:0,frames:0});
-        w.onopen=()=>post(w,{type:"join",name:"Trial "+i,power:i%7,kit:i%6,c:i%8,compact:true,tracks:true,light:true,tactical:true});
+        w.onopen=()=>post(w,{type:"join",name:"Trial "+i,pet:i%8,power:i%7,kit:i%6,c:i%8,compact:true,tracks:true,light:true,tactical:true});
         w.onclose=e=>errors.push([i,e.code,e.reason]);
         w.onmessage=e=>{
           const m=JSON.parse(e.data);

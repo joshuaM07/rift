@@ -15,6 +15,8 @@ import {title,type Impact} from "./finish.ts";
 import {creditWeapon,masteryPanel,trim} from "./mastery.ts";
 import {Quality,Cadence} from "./pacing.ts";
 import { elbow, poseCycle, stepFall, tumble, type Fall } from "./motion.ts";
+import {familiar,corrupted} from "./familiars.ts";
+import {waterline,riftColumn,pets,hues,stages,forms,prototypes,jobs,mutations} from "./soul.ts";
 import { wildlife, titanArt } from "./wild.ts";
 import { anomalies, titans } from "./chaos.ts";
 import { expand } from "./wire.ts";
@@ -147,7 +149,7 @@ for (const name of [
   "killcam",
   "zoom",
   "power",
-  "gadget",
+  "gadget","pet","mutation",
   "soloarena",
   "roomarena",
   "solomode",
@@ -251,7 +253,7 @@ function join() {
       tactical: true,
       name: nick.value || "Pilot",
       c: color,
-      power: choice("power"),kit:choice("gadget"),
+      power: choice("power"),pet:choice("pet"),mutation:choice("mutation"),kit:choice("gadget"),
       token,
     });
   };
@@ -294,7 +296,7 @@ function join() {
       me = undefined;
       menu.hidden = false;
       lock.hidden = true;
-      prompt.hidden = true;
+      ritual.hidden=prompt.hidden = true;
       el("home").hidden = false;
       el("room").hidden = true;
       say(reason || "Connection failed");
@@ -344,6 +346,7 @@ function practice() {
   localStorage.rrColor = color;
   local = new Game();
   local.ps = [player(1, nick.value, color, choice("power"))];
+  local.living=true;local.ps[0].pet=choice("pet");local.ps[0].choice=choice("mutation");
   local.ps[0].kit=choice("gadget");
   local.ps[0].helm = choice("helm");
   local.host = 1;
@@ -460,6 +463,7 @@ function showScore() {
     dot(c.exit, "#78ff83", 9);
     dot(c, "#ff46de", 10);
   }
+  if(state.mana)dot(state.mana,"#f967ff",10);
   if (state.titan) dot(state.titan,"#ff8c35",10);
   dot(me, "#49ffdf", 7);
   if (marker && state.t < marker.until) {
@@ -516,7 +520,7 @@ function receive(m: any) {
         !el("still").checked &&
         Math.hypot(op[1] - cx, op[2] - cy) < 1300
       )
-        fracture(land, op[1], op[2], op[3]);
+        if(op[3]>0)fracture(land, op[1], op[2], op[3]);
       if (land.apply(op)) paint(op);
     }
   if (land.rev !== m.rev) {
@@ -564,7 +568,7 @@ function receive(m: any) {
   me = { ...p };
   pending = pending.filter((i) => i.n > p.ack);
   if (!me.dead && !state.vaults.some((v) => v.owner === id))
-    for (const i of pending) move(me, i, land,state.t,state.unlimited);
+    if(!me.ritual&&state.mana?.owner!==id)for (const i of pending) move(me, i, land,state.t,state.unlimited,state.living);
   if (!local && !m.full && predicted && !predicted.dead && !me.dead &&
       m.phase === 1 && dist(predicted, me) < 55) {
     const weight = remaining(last);
@@ -685,6 +689,8 @@ function action(key: number) {
 }
 const prompt = el("access"),
   lock = el("lock");
+const ritual=el("ritual");
+ritual.onclick=()=>action(5);
 prompt.onclick = () => action(0);
 Array.from(lock.querySelectorAll("button")).forEach(
   (b, i) => (b.onclick = () => action(i + 1)),
@@ -692,7 +698,7 @@ Array.from(lock.querySelectorAll("button")).forEach(
 function updateAccess() {
   const v = state.vaults.find((v) => v.owner === id);
   lock.hidden = !menu.hidden || !v || !!me?.dead;
-  prompt.hidden = true;
+  ritual.hidden=prompt.hidden=true;
   if (!me || me.dead || !menu.hidden) return;
   if (v) {
     const signs = ["", "◆", "▲", "●"];
@@ -704,6 +710,15 @@ function updateAccess() {
       Math.max(0, (v.until - state.t) / 20).toFixed(1) +
       "s";
     return;
+  }
+  if(state.living){
+    const gate=(state.arena>=2?portals[state.arena]:state.arena?doors:gates).some(o=>dist(o,me!)<74);
+    const steal=state.ps.some(q=>q.ritual&&q.id!==id&&(me!.team<0||q.team!==me!.team)&&dist(q,me!)<76&&land.visible(q,me!));
+    const special=me.nap>state.t&&me.gems?"Revive pet ◆ 1":steal?"Hijack ritual":gate&&me.gems>=3?"Summon Wyrm ◆ 3":null;
+    if(special){
+      ritual.hidden=false;ritual.disabled=!!me.ritual;
+      ritual.textContent=me.ritual?"Summoning "+Math.ceil((me.ritual-state.t)/20)+"s":(touch?"":"G • ")+special;if(me.ritual)return;
+    }
   }
   const home = state.bases?.[me.team];
   if (home && me.gems && home.hp < integrity && state.t < 4200 &&
@@ -1094,6 +1109,8 @@ function compass(w: number, h: number) {
     dot(base, "#101531", 4);
     dot(base, banners[i], 2);
   });
+  if(state.mana)dot(state.mana,"#f967ff",6);
+  for(const p of state.ps)if(p.asc>state.t&&!p.dead)dot(p,"#ffe44a",6);
   if (state.titan) dot(state.titan,"#ff8c35",5);
   if (marker) dot(marker,"#ffdf49",4);
   dot(me, state.mode === 5 ? "#ffffff" : "#76ffeb", 3.5);
@@ -1106,6 +1123,7 @@ function compass(w: number, h: number) {
 }
 
 const pads = Array.from(document.querySelectorAll("#pads i"));
+const sticks=[0,1].map(()=>({active:false,map:false,aimed:false,since:0,x:0,y:0,dx:0,dy:0}));
 const fingers = new Map<number, number>();
 const thrustKeys = ["KeyW", "Space"];
 let jumpQueued = false,
@@ -1117,6 +1135,7 @@ function reset() {
   jumpQueued = false;
   tap = false;
   fingers.clear();
+  for(const stick of sticks)stick.active=false;
   dir = 0;
   boost = false;
   board.hidden = true;
@@ -1140,6 +1159,7 @@ onkeydown = (e) => {
   if(!e.repeat && lock.hidden && e.code==="KeyR")input.useKit=true;
   if(!e.repeat && lock.hidden && e.code==="KeyX")input.melee=true;
   if (e.code.startsWith("Shift") && !e.repeat && lock.hidden) input.dash = true;
+  if(!e.repeat&&e.code==="KeyG"&&!ritual.hidden)action(5);
   if (!e.repeat && e.code === "KeyF" && !prompt.hidden) {
     action(0);
     return;
@@ -1170,16 +1190,21 @@ function stick(e: PointerEvent) {
   my = e.clientY;
   const k = fingers.get(e.pointerId);
   if (k === undefined || k > 1) return;
-  const r = pads[k].getBoundingClientRect(),
-    dx = mx - r.x - r.width / 2,
-    dy = my - r.y - r.height / 2;
-  if (!k) {
-    dir = Math.max(-1, Math.min(1, dx / 32));
-    boost = dy < -22;
-    input.dive = dy > 26;
-  } else {
-    input.f = Math.hypot(dx, dy) > 12;
-    if (input.f) input.a = Math.atan2(dy, dx);
+  const pad=sticks[k];
+  const dx=mx-pad.x,dy=my-pad.y,d=Math.hypot(dx,dy);
+  if(pad.map&&d<9)return;
+  pad.map=false;
+  const ratio=Math.min(1,46/Math.max(1,d));
+  pad.dx=dx*ratio;pad.dy=dy*ratio;
+  // Follow long swipes so reversing never requires dragging back across the display.
+  pad.x=mx-pad.dx;pad.y=my-pad.dy;
+  if(!k){
+    dir=Math.abs(dx)<5?0:Math.max(-1,Math.min(1,dx/32));
+    boost=dy < -14;
+    input.dive=dy>21;
+  }else{
+    if(d>5){if(!pad.aimed)tap=true;input.a=Math.atan2(dy,dx);pad.aimed=true;input.f=true}
+    else if(pad.aimed)input.f=true;
   }
 }
 canvas.onpointermove = stick;
@@ -1188,9 +1213,10 @@ canvas.onpointerdown = (e) => {
   canvas.setPointerCapture(e.pointerId);
   touch = e.pointerType === "touch";
   const radarWidth = innerWidth < 800 ? 114 : 160;
-  if ((Math.abs(e.clientX - innerWidth / 2) < 67 && e.clientY < 51) ||
+  const mapTap=((Math.abs(e.clientX - innerWidth / 2) < 67 && e.clientY < 51) ||
       (e.clientX >= innerWidth-radarWidth-14 && e.clientX <= innerWidth-14 &&
-       e.clientY >= 60 && e.clientY <= 60+radarWidth*0.4)) {
+       e.clientY >= 60 && e.clientY <= 60+radarWidth*0.4));
+  if(mapTap&&(!touch||!board.hidden)){
     board.hidden ? showScore() : (board.hidden = true);
     return;
   }
@@ -1200,17 +1226,18 @@ canvas.onpointerdown = (e) => {
     tap = input.f = true;
     return;
   }
-  const k = pads.findIndex((b) => {
-    const r = b.getBoundingClientRect();
-    return (
-      Math.hypot(
-        e.clientX - r.x - r.width / 2,
-        e.clientY - r.y - r.height / 2,
-      ) <
-      r.width * 0.64
-    );
+  const button=pads.findIndex(b=>{
+    const r=b.getBoundingClientRect();
+    return Math.hypot(e.clientX-r.x-r.width/2,e.clientY-r.y-r.height/2)<=r.width/2;
   });
-  if (k < 0) return;
+  const k=button<0?Number(e.clientX>=innerWidth/2):button+3;
+  if(k<2){
+    if(sticks[k].active)return;
+    Object.assign(sticks[k],{active:true,map:mapTap,aimed:false,since:performance.now(),x:e.clientX,y:e.clientY,dx:0,dy:0});
+    if(k===1){
+      input.a=Math.atan2(e.clientY-innerHeight/2,e.clientX-innerWidth/2);
+    }
+  }
   fingers.set(e.pointerId, k);
   if (k === 3) input.q = true;
   if (k === 4) input.e = true;
@@ -1221,11 +1248,19 @@ canvas.onpointerdown = (e) => {
 };
 function release(e: PointerEvent) {
   const k = fingers.get(e.pointerId);
+  if(k===0||k===1){
+    const pad=sticks[k];pad.active=false;
+    if(e.type==="pointerup"){
+      if(pad.map)showScore();
+      else if(k===1&&!pad.aimed)tap=true;
+    }
+  }
   if (k === 0) {
     dir = 0;
     boost = false;
     input.dive = false;
   }
+  if(k===1&&e.type==="pointercancel")tap=false;
   if (k === 1 || e.pointerType !== "touch") input.f = false;
   fingers.delete(e.pointerId);
 }
@@ -1245,7 +1280,6 @@ setInterval(() => {
   input.j =
     jumpQueued ||
     boost ||
-    [...fingers.values()].includes(2) ||
     thrustKeys.some((key) => keys.has(key));
   jumpQueued = false;
   if (me.jet) sound("jet");
@@ -1255,6 +1289,9 @@ setInterval(() => {
       (mx - innerWidth / 2) / scale + cx - me.x,
     );
   input.n++;
+  if(sticks[1].active&&!sticks[1].map&&performance.now()-sticks[1].since>=65){
+    sticks[1].aimed=true;input.f=true;
+  }
   const held = input.f;
   input.f = held || tap;
   tap = false;
@@ -1279,7 +1316,7 @@ setInterval(() => {
     send({ ...input, type: "input" });
     pending.push({ ...input });
     if (pending.length > 8) pending.shift();
-    if (!me.dead && lock.hidden) move(me, input, land,state.t,state.unlimited);
+    if (!me.dead && lock.hidden&&!me.ritual&&state.mana?.owner!==id) move(me, input, land,state.t,state.unlimited,state.living);
   }
   input.f = held;
   delete input.useKit;delete input.melee;
@@ -1296,6 +1333,17 @@ const falls:Fall[]=[];
 const recoil = new Map<number, number>();
 function effect([kind, x, y, z, name, angle, sourceX, sourceY, detail]: any[]) {
   const now = performance.now();
+  if(kind==="soul"){
+    if(!z||z===id){say(name);sound(!z?"riftcall":"chain")}
+    return;
+  }
+  if(kind==="fang"){
+    if(Math.abs(x-cx)<1150&&Math.abs(y-cy)<790){
+      if(fx.length<120)fx.push({kind,x,y,z,name,angle,owner:sourceX,t:now});
+      sound("chirp",z,(x-cx)/850);
+    }
+    return;
+  }
   if(kind==="prize" && name===id)say("STARFALL • Next gadget fires a triple strike");
   if(kind==="kit"){
     if(Math.hypot(x-cx,y-cy)<960 || Math.hypot(angle-cx,sourceX-cy)<960){
@@ -1881,7 +1929,7 @@ function pilot(p: Pilot, t: number, cinema=false) {
   }
   box(-39, -52, 78, 19, p.id === id ? "#124465" : ink + "e6", 9);
   label((p.team >= 0 ? sides(state.mode)[p.team][0]+" " : "") + p.name.slice(0, p.team>=0?8:10), 0, -39, 11);
-  box(-26, -34, 0.52 * p.h, 3, c);
+  box(-26, -34, 0.52 * Math.min(100,p.h), 3, c);
   ctx.restore();
   }
   if (!el("still").checked && (p.dashTime || (p.buff && p.power === 2))) {
@@ -2261,6 +2309,20 @@ function frame(t: number) {
   for(const [x,y,r] of scars)if(Math.abs(x-cx)<w/scale&&Math.abs(y-cy)<h/scale){
     ctx.fillStyle="#2111227a";ctx.beginPath();ctx.ellipse(x,y,r,r*.54,x,0,7);ctx.fill();
   }
+  if(state.living&&state.t%960>=660){
+    const depth=waterline(state.t);
+    if(state.arena!==2&&cy+h/scale>depth){
+      ctx.fillStyle="#109dcc52";ctx.fillRect(cx-w/scale,depth,w*2/scale,4608-depth);
+      ctx.fillStyle="#93ffffaf";ctx.fillRect(cx-w/scale,depth,w*2/scale,4);
+    }
+    const x=riftColumn(state.t);
+    ctx.fillStyle="#bb63ff25";ctx.fillRect(x-390,0,780,4608);
+    if(Math.abs(cx-x)<1200)for(let j=0;j<24;j++){
+      const y=(j*200-state.t*5%200)+200;
+      const u=x-340+(j*137)%680;
+      cut("#deb7ff99",u-16,y+8,u,y-5,u+16,y+8,u,y+1);
+    }
+  }
   field(ctx,state.arena,state.mode,state.t,state.flags||[],cx,w/scale);
   gearArt(ctx,state.arena,state.broken,state.hazards||[],state.t,el("still").checked?0:t,cx,cy,w/scale,h/scale,reducedFX(),o=>{
     const owner=state.ps.find(p=>p.id===o.id);
@@ -2272,7 +2334,7 @@ function frame(t: number) {
   if(state.titan) {
     const b=state.titan, old=previous.titan;
     const k=old && dist(old,b)<100 ? Math.max(0,Math.min(1,(t-last)/50)) : 1;
-    titanArt(ctx,old && k<1 ? {...b,x:old.x+(b.x-old.x)*k,y:old.y+(b.y-old.y)*k}:b,
+    if(b.corrupted)corrupted(ctx,b,el("still").checked?0:t);else titanArt(ctx,old && k<1 ? {...b,x:old.x+(b.x-old.x)*k,y:old.y+(b.y-old.y)*k}:b,
       state.arena,el("still").checked?0:t,state.t,reducedFX());
   }
   if (marker) {
@@ -2380,6 +2442,19 @@ function frame(t: number) {
   drawnPilots.clear();
   drawnShots.clear();
   drawFalls(t);
+  if(state.mana){
+    const m=state.mana;
+    ring(m.x,m.y,82,"#eb4eff4f",1,true);ring(m.x,m.y,82,"#ff87ff");
+    cut("#ce42ff",m.x,m.y-39,m.x+22,m.y,m.x,m.y+38,m.x-22,m.y);
+    cut("#fff",m.x,m.y-30,m.x+11,m.y,m.x,m.y+23,m.x-5,m.y);
+    label(m.owner?"ABSORBING "+Math.floor((state.t-m.since)*1.25)+"%":"STAND HERE • 4s",m.x,m.y-88,13);
+  }
+  for(const f of fx)if(f.kind==="fang"&&t-f.t<190){
+    ctx.save();ctx.globalAlpha=Math.max(0,1-(t-f.t)/190);
+    ctx.strokeStyle=hues[f.z];ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(f.x-(Math.cos(state.ps.find(p=>p.id===f.owner)?.a||0)<0?-1:1)*41,f.y-22);
+    ctx.quadraticCurveTo((f.x+f.name)/2,(f.y+f.angle)/2-56,f.name,f.angle);ctx.stroke();
+    ring(f.name,f.angle,6+(t-f.t)*.1,"#fff");ctx.restore();
+  }
   for (const p of state.ps) {
     if (p.dead || !p.online || concealed(p)) continue;
     const visible = p.id === id ? pose :
@@ -2390,6 +2465,11 @@ function frame(t: number) {
     }
     if (!local) drawnPilots.set(p.id, visible);
     if(hidden(p))ctx.globalAlpha=.45;
+    if(p.ritual)label("RITUAL • "+Math.ceil((p.ritual-state.t)/20),visible.x,visible.y-64,13);
+    if(state.living&&!(p.fusion>state.t&&p.id>p.pair)&&Math.abs(visible.x-cx)<w/scale/2+125&&Math.abs(visible.y-cy)<h/scale/2+125){
+      familiar(ctx,visible,el("still").checked?0:t,state.t);
+      if(me.rivalId===p.id&&me.losses>=3)label("NEMESIS",visible.x,visible.y-60,13);
+    }
     pilot(visible, t);
     ctx.globalAlpha=1;
   }
@@ -2477,6 +2557,7 @@ function frame(t: number) {
     ctx.restore();
   }
   fx = fx.filter((f) => {
+    if(f.kind==="fang")return t-f.t<190;
     const big = f.kind === "boom";
     const u =
       Math.max(0, t - f.t) /
@@ -2604,7 +2685,7 @@ function frame(t: number) {
   label("JET", 31, 79, 10);
   box(47, 53, 149, 8, "#333b59");
   box(47, 71, 149, 7, "#333b59");
-  box(47, 53, 1.49 * Math.max(0, me.h), 8, me.h <= 30 ? "#ff5465" : "#87f878");
+  box(47, 53, 1.49 * Math.min(100,Math.max(0, me.h)), 8, me.h <= 30 ? "#ff5465" : "#87f878");
   box(47, 71, 1.49 * me.fuel, 7, cyan);
   for (let i = 1; i < 5; i++) box(47 + 29.8 * i, 53, 2, 8, opaque, 0);
   const overtime = state.mode===5 && state.t>=4200;
@@ -2680,8 +2761,22 @@ function frame(t: number) {
     45,
     10,
   );
-  const kitLeft=Math.max(0,(me.kitAt||0)-state.t);
-  const item=me.star?"Starfall":kits[me.kit||0];
+  if(state.living){
+    const info=me.nap>state.t?"KO "+Math.ceil((me.nap-state.t)/20)+"s":me.asc>state.t?"ASCENDED "+Math.ceil((me.asc-state.t)/20)+"s":me.fusion>state.t?"FUSED":me.dragon>state.t?"WYRM":stages[me.rank];
+    box(12,118,194,22,opaque,7);label(pets[me.pet]+" • "+info,109,132,11);
+    box(18,136,Math.max(2,182*me.xp/120),2,hues[me.pet],1);
+    const sub=me.morph>state.t?forms[me.form]+" "+Math.ceil((me.morph-state.t)/20)+"s":me.mutant>=0?guns[me.mutGun]+" • "+mutations[me.mutant]:me.job>=0?jobs[me.job]:"Contract complete";
+    label(sub,109,154,11);
+    if(state.mana&&state.mana.owner!==id){
+      const range=Math.round(dist(me,state.mana)/18);
+      label("◆ MANA  "+range+"m  •  "+Math.ceil((state.mana.expires-state.t)/20)+"s",w/2,136,12);
+    }
+    if(state.mana?.owner===id)label("ABSORBING • "+Math.ceil((80-state.t+state.mana.since)/20)+"s",w/2,h*.67,15);
+    if(state.mana)objectiveArrow(w,h,state.mana,"#ff77fa");
+    for(const p of state.ps)if(p.asc>state.t&&p.id!==id)objectiveArrow(w,h,p,"#ffdc5f");
+  }
+  const kitLeft=me.proto>=0?0:Math.max(0,(me.kitAt||0)-state.t);
+  const item=me.proto>=0?prototypes[me.proto]:me.star?"Starfall":kits[me.kit||0];
   box(12,94,194,21,opaque,7);
   label((touch?"":"R • ")+item+(kitLeft?"  "+(kitLeft/20).toFixed(1)+"s":"  ◆")+(me.slow?"  SLOW":""),109,109,11);
   let line = 0;
@@ -2720,22 +2815,23 @@ function frame(t: number) {
     );
   }
   if (touch) {
-    pads[6].textContent=kitLeft?Math.ceil(kitLeft/20)+"s":"GEAR";
-    pads[7].textContent=me.fistAt>state.t?"…":"MELEE";
-    pads[5].textContent = me.dashCd ? (me.dashCd / 20).toFixed(1) : "DASH";
-    pads[3].textContent = me.cd ? Math.ceil(me.cd / 20) + "s" : "POWER";
+    pads[3].textContent=kitLeft?Math.ceil(kitLeft/20)+"s":"GEAR";
+    pads[4].textContent=me.fistAt>state.t?"…":"MELEE";
+    pads[2].textContent = me.dashCd ? (me.dashCd / 20).toFixed(1) : "DASH";
+    pads[0].textContent = me.cd ? Math.ceil(me.cd / 20) + "s" : "POWER";
   }
   if (touch) {
-    const pos = pads[1].getBoundingClientRect();
-    if (input.f)
-      ring(
-        pos.left + 46 + Math.cos(input.a) * 33,
-        pos.top + 46 + Math.sin(input.a) * 33,
-        11,
-        "#60ffff",
-        1,
-        true,
-      );
+    for(const [i,pad] of sticks.entries())if(pad.active){
+      const col=i?"#ffcd70":"#5bf6fc";
+      ring(pad.x,pad.y,46,"#04112855",1,true);
+      ring(pad.x,pad.y,46,col+"88",1.6);
+      ring(pad.x+pad.dx,pad.y+pad.dy,15,col+"99",1,true);
+      ring(pad.x+pad.dx,pad.y+pad.dy,15,"#ffffffcc",1.4);
+    }
+    if(state.t<80&&!sticks.some(p=>p.active)){
+      label("DRAG TO MOVE  ↑  FLY",w*.24,h*.64,11);
+      label("HOLD + DRAG TO FIRE",w*.76,h*.64,11);
+    }
   }
   if (!touch) {
     if (me.delay) {

@@ -961,3 +961,75 @@ for(const mode of [7,9])test("Brief network loss preserves round in mode "+mode,
  assert.equal(g.phase,1);p.online=true;g.grace.delete(p.id);advance(g);
  assert.equal(g.phase,1);p.online=false;advance(g);assert.equal(g.phase,2);
 });
+
+import {soulStep,experiment,grow,forms,prototypes} from "../soul.ts";
+function living(mode=5){
+ const g=match();g.living=true;g.mode=mode;g.start();
+ g.ps.forEach((p,i)=>Object.assign(p,{safe:0,x:400+120*i,y:120,h:100,pet:i}));
+ return g;
+}
+test("All eight companions hit autonomously, respect teams, cover and KO",()=>{
+ for(let i=0;i<8;i++){
+  const g=living(),[a,b]=g.ps;a.pet=i;g.t=35;
+  soulStep(g);assert.ok(b.h<100);const h=b.h;
+  a.nap=60;soulStep(g);assert.equal(b.h,h);
+  a.gems=1;g.interact(a.id,5);assert.equal(a.nap,0);
+  g.l.apply([1,460,120,-30]);soulStep(g);assert.equal(b.h,h);
+  g.l.apply([2,460,120,35]);b.team=a.team;soulStep(g);assert.equal(b.h,h);
+ }
+});
+test("Corrupted hunts both teams, drops mana and damage interrupts a capture",()=>{
+ const g=living(),[a,b]=g.ps;g.t=200;chaosStep(g);
+ const boss=g.titan;assert.ok(boss?.corrupted);
+ Object.assign(boss,{x:460,y:120,next:200,marks:[{x:460,y:120}]});
+ chaosStep(g);assert.ok(a.h<100&&b.h<100);
+ woundTitan(g,a.id,boss.hp);assert.ok(g.mana);assert.equal(g.titan,null);
+ a.regen=0;soulStep(g);assert.equal(g.mana.owner,a.id);
+ g.t+=79;g.hurt(a,b.id,2,0,0);assert.equal(g.mana.owner,0);
+ b.regen=0;soulStep(g);assert.equal(g.mana.owner,b.id);
+ g.t+=80;soulStep(g);assert.equal(b.asc,g.t+600);assert.equal(b.rank,3);
+ assert.equal(g.mana,null);assert.equal(b.h,175);
+ g.t=b.asc;soulStep(g);assert.equal(b.h,100);
+ g.start();assert.equal(b.rank,0);assert.equal(b.asc,0);
+});
+test("Only allied Apex pets fuse and cooldown survives fusion expiry",()=>{
+ const g=living(),[a,b]=g.ps;g.t=20;b.x=a.x+50;
+ grow(g,a,120);grow(g,b,120);soulStep(g);assert.equal(a.fusion,0);
+ b.team=a.team;soulStep(g);assert.equal(a.fusion,260);assert.equal(b.pair,a.id);
+ g.t=300;soulStep(g);assert.equal(a.fusion,260);
+});
+test("Ritual can be hijacked or completed and does not consume portal travel",()=>{
+ const g=living(),[a,b]=g.ps;
+ Object.assign(a,g.gates[0]);Object.assign(b,g.gates[0]);a.gems=3;
+ g.interact(a.id,5);g.interact(b.id,5);assert.equal(b.gems,1);assert.equal(a.ritual,0);
+ a.gems=3;g.interact(a.id,5);g.t=60;soulStep(g);assert.equal(a.gems,0);assert.equal(a.dragon,460);
+ a.gems=3;g.interact(a.id,0);assert.equal(a.gems,2);
+});
+test("Nemesis, revenge and weapon-specific mutation reset on rematch",()=>{
+ const g=living(0),[a,b]=g.ps;a.choice=4;
+ for(let i=0;i<5;i++){
+   b.safe=b.dead=0;b.h=10;g.hurt(b,a.id,15,0,0,{kind:"shot",g:0,x:b.x,y:b.y});
+ }
+ assert.equal(a.mutant,4);assert.equal(b.losses,5);b.dead=0;b.h=100;
+ g.hurt(a,b.id,500,0,0);assert.equal(b.losses,0);assert.ok(b.gems>=2);
+ g.start();assert.equal(a.mutant,-1);
+});
+test("All vault experiments consume once, terrain reconstructs from edit history",()=>{
+ for(const [i] of prototypes.entries()){
+   const g=living(),p=g.ps[0];p.proto=i;p.y=500;p.x=3000;
+   experiment(g,p);assert.equal(p.proto,-1);assert.ok(g.hazards.length<=64);
+   const l=new Land(g.arena);for(const op of g.edits)l.apply(op);
+   assert.equal(Buffer.compare(l.cells,g.l.cells),0);
+ }
+ for(const [i] of forms.entries()){
+   const g=living(),p=g.ps[0];p.morph=100;p.form=i;g.t=29;g.step();assert.ok(Number.isFinite(p.x));
+ }
+});
+test("Survival alone cannot max a companion and nested terrain ops replay",()=>{
+ const g=living();g.ps.pop();const p=g.ps[0];p.safe=9999;
+ for(let t=1;t<=2100;t++){g.t=t;soulStep(g)}
+ assert.equal(p.xp,35);assert.equal(p.rank,1);
+ assert.ok(g.edits.length>=16);
+ const l=new Land(g.arena);for(const op of g.edits)l.apply(op);
+ assert.equal(Buffer.compare(l.cells,g.l.cells),0);
+});

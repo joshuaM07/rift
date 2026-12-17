@@ -7,7 +7,7 @@ import { W, H } from "./world.ts";
 export const anomalies = ["", "Jet surge", "Power rush", "Second wind"];
 export const titans = ["Bloom Maw", "Eclipse Engine","Cinder Wyrm","Grid Reaper","White Fang"];
 export type Titan = {
-  x:number; y:number; hp:number; max:number; next:number; hit:number;
+  corrupted?:boolean; x:number; y:number; hp:number; max:number; next:number; hit:number;
   marks: {x:number;y:number}[];
 };
 export function spawnTitan(g:Game): Titan | null {
@@ -43,6 +43,11 @@ export function woundTitan(g:Game,id:number,amount:number) {
     o.gems = Math.min(3,o.gems+1);
     o.cd = 0;
   }
+  if(b.corrupted){
+    g.mana={x:b.x,y:b.y,owner:0,since:g.t,expires:g.t+560};
+    g.events.push(["soul",b.x,b.y,0,"RESIDUAL MANA • Stand inside for 4s"],["boom",b.x,b.y,180]);
+    g.titan=null;return;
+  }
   if(Math.random()<.35)hazard(g,"prize",b,id,480);
   g.events.push(["slain",b.x,b.y,id,p.name],["boom",b.x,b.y,142]);
   g.titan=null;
@@ -61,16 +66,20 @@ export function chaosStep(g:Game) {
       if(p.dead || !p.online) continue;
       if(g.storm===1) p.fuel=100;
       if(g.storm===2) p.cd=Math.max(0,p.cd-3);
-      if(g.storm===3 && g.t%10===0) p.h=Math.min(100,p.h+3);
+      if(g.storm===3 && g.t%10===0) p.h=Math.min(Math.max(p.h,100),p.h+3);
     }
   }
-  if(!(g.chaos & 1)) return;
+  const corrupt=g.living&&[5,7,8].includes(g.mode);
+  if(!(g.chaos & 1)&&!corrupt)return;
   if(g.t>=g.nextTitan && !g.titan){
     g.titan=spawnTitan(g);
     g.nextTitan=g.t+(g.titan?1800:60);
     if(g.titan) {
       for(const p of g.ps) p.raid=0;
-      g.events.push(["awaken",g.titan.x,g.titan.y,0]);
+      if(corrupt){
+        g.titan.corrupted=true;g.titan.hp=g.titan.max=500+30*g.ps.length;
+        g.events.push(["soul",g.titan.x,g.titan.y,0,"CORRUPTED PILOT • Both sides hunted"]);
+      }else g.events.push(["awaken",g.titan.x,g.titan.y,0]);
     }
   }
   const b=g.titan;
@@ -80,11 +89,27 @@ export function chaosStep(g:Game) {
   function distance(p:Pilot){return Math.hypot(p.x-b!.x,p.y-b!.y)}
   const target=targets[0];
   if(!target && !b.marks.length) return;
+  if(b.corrupted&&target&&!b.marks.length&&g.t%140===0){
+    const lead=targets.reduce((a,p)=>p.k>a.k?p:a);
+    for(let i=0;i<12;i++){
+      const x=Math.round(lead.x+Math.cos(i*2.4)*230),y=Math.round(lead.y+Math.sin(i*2.4)*175);
+      if(open(g,x,y)){b.x=x;b.y=y;g.events.push(["warp",x,y]);break}
+    }
+  }
   const rage=b.hp<=b.max/2;
   if(b.marks.length) {
     if(g.t<b.next) return;
     for(const mark of b.marks){
       g.events.push(["boom",mark.x,mark.y,94]);
+      if(b.corrupted){
+        const op:[number,number,number,number]=[g.l.rev+1,Math.round(mark.x),Math.round(mark.y),62];
+        g.l.apply(op);g.edits.push(op);
+        for(const p of targets)if(Math.hypot(p.x-mark.x,p.y-mark.y)<125&&g.l.visible(p,mark)){
+          g.hurt(p,-1,40,Math.sign(p.x-mark.x)*18,-16,{kind:"titan",x:mark.x,y:mark.y,radius:125});
+          b.hp=Math.min(b.max,b.hp+14);
+        }
+        continue;
+      }
       if(g.arena===4)hazard(g,"rock",mark,-1,27);
       if(g.arena===2)hazard(g,"bomb",mark,-1,18);
       if(!g.arena)hazard(g,"spore",mark,-1,rage?60:36);

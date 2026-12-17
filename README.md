@@ -127,3 +127,15 @@ Solo and private rooms now have five maps and ten modes. Inferno Depths has risi
 Private rooms start with zero bots. Team preferences apply to Siege and Capture the Flag, subject to balance. Hosts can enable infinite jet fuel. On the team map, click to rally or hold Shift for danger, Alt to defend or Ctrl to attack.
 
 Run npm test and npm run build. With Wrangler on port 8787 run python tests/expansion.py using Playwright and CHROME set to the Chromium executable.
+
+### v29 • Corruption
+
+Choose a companion beside the gadget selector. Hold and drag anywhere on the left to move, rise or dive. Hold the right side to shoot and drag to aim. Each thumb owns its gesture until release, even across the center line. Secondary actions sit at the bottom center. Tap the map for a waypoint.
+
+- Pets evolve at 18, 55 and 120 match XP. Damage, kills, survival, contracts and creature specialties contribute. Hard hits can stun a pet. G revives it with a gem. Allied Apex pets fuse within 100 units, with a 12-second duration and 37.5-second cooldown. Separation breaks fusion.
+- Core Siege, Capture the Flag and Infection have a neutral Corrupted pilot. Its crystal lasts 28 seconds. Stay inside without taking damage for four seconds to ascend. You are rooted during absorption. Ascension grants 175 HP, accelerated fire, boosted damage, unlimited fuel and an Apex pet. The power boost ends after 30 seconds or on death.
+- At a gate, G channels a three-gem wyrm summon. F still travels normally. Use G near an enemy ritual to steal a gem. Touch users have context buttons for both actions.
+- Solve a rune vault for an 18-second form and a one-use prototype that replaces Gear until fired. Select a mutation in settings before joining. The first weapon to score five direct credited KOs gets the mutation for the round.
+- A player who kills you three times becomes a nemesis. Revenge grants bonus score, pet growth and up to two gems. Completing the personal objective under the pet meter earns Starfall.
+
+Run npm test, npm run build, then Wrangler locally. With CHROME set to Chromium, python tests/thumbs.py checks real outgoing touch commands, crossed fingers, release, pet choice and the first Corrupted spawn. The test creates its own temporary private room.
