@@ -885,3 +885,56 @@ test("Eclipse attacks vertical lanes and Bloom Maw leaves damaging spores",()=>{
     assert.equal(p.h,arena?68:61);
   }
 });
+
+import {sites,train} from "../frontiers.ts";
+import {advance} from "../rules.ts";
+function expansion(mode,arena=3){
+ const g=match();g.arena=arena;g.mode=mode;g.start();
+ for(const p of g.ps)p.safe=0;
+ return g;
+}
+test("All 48 new landings have clearance and ground",()=>{
+ for(let a=2;a<=4;a++){
+  const l=new Land(a);
+  for(const [x,y] of sites[a])assert.ok(l.clear(x,y-21)&&l.solid(x,y+1),[a,x,y].join());
+ }
+});
+test("Six credited kills complete the weapon ladder",()=>{
+ const g=expansion(6),[p,v]=g.ps;
+ for(let k=1;k<=6;k++){
+   g.spawn(v);v.safe=0;g.hurt(v,p.id,500,0,0);advance(g);
+   assert.equal(p.g,Math.min(5,k));
+ }
+ assert.equal(g.winner,p.id);
+});
+test("Infection converts last survivor",()=>{
+ const g=expansion(7),p=g.ps.find(p=>!p.team),v=g.ps.find(p=>p.team);
+ g.hurt(p,v.id,500,0,0);advance(g);assert.equal(g.winner,1);assert.equal(p.team,1);
+});
+test("Dropped flag returns and three captures decide CTF",()=>{
+ const g=expansion(8),[p,v]=g.ps,own=g.flags[p.team],enemy=g.flags[v.team];
+ const go=f=>{p.x=f.x;p.y=f.y;advance(g)};
+ go(enemy);assert.equal(enemy.carrier,p.id);p.dead=1;v.x=0;advance(g);
+ g.t+=225;advance(g);assert.equal(enemy.reset,0);
+ p.dead=0;
+ for(let i=0;i<3;i++){go(enemy);go(own)}
+ assert.equal(g.winner,p.team);
+});
+test("Last pilot wins, late arrivals spectate",()=>{
+ const g=expansion(9),[p,v]=g.ps;g.t=1;
+ const late=player(3,"Late",2,0);g.ps.push(late);g.spawn(late);assert.ok(late.dead);
+ g.hurt(v,p.id,500,0,0);g.step();assert.equal(g.winner,p.id);
+});
+test("Train damage follows the locomotive",()=>{
+ const g=expansion(0),p=g.ps[0];g.t=100;p.x=train(g.t);p.y=2360;advance(g);assert.ok(p.h<100);
+});
+test("Side preferences cannot stack a team",()=>{
+ const g=match();g.mode=8;
+ for(const p of g.ps)p.preferred=1;
+ g.start(4);assert.equal(g.ps.filter(p=>p.team===1).length,3);
+ assert.ok(g.ps.slice(0,2).every(p=>p.team===1));
+});
+test("Lava and shrinking ring deal authoritative damage",()=>{
+ const g=expansion(9,2),p=g.ps[0];g.t=100;p.y=4300;advance(g);
+ assert.ok(p.h<100);const h=p.h;g.t=3000;p.x=500;p.y=500;advance(g);assert.ok(p.h<h);
+});

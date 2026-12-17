@@ -744,7 +744,7 @@
     </div>
     <small>EXPOSED WHILE DECODING</small>
   </aside>
-  <main id="deck"><span id="release">RIFT RIOT　/　v26</span><button id="upgrade" hidden>Update ready • Restart</button>
+  <main id="deck"><span id="release">RIFT RIOT　/　v27</span><button id="upgrade" hidden>Update ready • Restart</button>
     <aside id="hero">
       <h1>RIFT <b>RIOT</b></h1>
       <img src="/hero.webp" alt="Jetpack pilot" /><small
@@ -766,13 +766,13 @@
         <div id="arenaopts">
           <select id="soloarena" aria-label="Solo map">
             <option>Frontier</option>
-            <option>Eclipse Station</option></select
+            <option>Eclipse Station</option><option>Inferno Depths</option><option>Neon District</option><option>Frozen Wasteland</option></select
           ><select id="solomode" aria-label="Solo mode">
             <option>Classic Riot</option>
             <option selected>Total Mayhem</option>
             <option>Crown Chase</option>
             <option>Rift Rush</option>
-          <option>Core Heist</option><option>Core Siege</option>
+          <option>Core Heist</option><option>Core Siege</option><option>Gun Game</option><option>Infection</option><option>Capture the Flag</option><option>Last Pilot Standing</option>
           </select>
         </div>
         <p id="modehelp"></p>
@@ -799,6 +799,7 @@
         <p id="heading"></p>
         <button id="share" class="alt"></button>
         <article id="list"></article>
+        <select id="side" aria-label="Preferred team"><option>Auto team</option><option>Prefer Wardens</option><option>Prefer Ravagers</option></select><select id="fuelrule" aria-label="Jet fuel"><option>Normal fuel</option><option>Infinite fuel</option></select>
         <div id="roomopts">
           <select aria-label="Bot count" id="roombots">
             <option selected>0 bots</option>
@@ -817,13 +818,13 @@
         </div>
         <select id="roomchaos" aria-label="Match events"><option>Standard</option><option>Boss only</option><option>Storms only</option><option>Boss + storms</option></select><select id="roomarena" aria-label="Room map">
           <option>Frontier</option>
-          <option>Eclipse Station</option></select
+          <option>Eclipse Station</option><option>Inferno Depths</option><option>Neon District</option><option>Frozen Wasteland</option></select
         ><select id="mode">
           <option>Classic Riot</option>
           <option>Total Mayhem</option>
           <option>Crown Chase</option>
           <option>Rift Rush</option>
-          <option>Core Heist</option><option>Core Siege</option></select
+          <option>Core Heist</option><option>Core Siege</option><option>Gun Game</option><option>Infection</option><option>Capture the Flag</option><option>Last Pilot Standing</option></select
         ><button id="review" hidden>Replay last KO</button><button id="start">Launch</button
         ><button class="alt" onclick="location.href = '/'">Leave</button>
       </article>

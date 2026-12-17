@@ -1,3 +1,4 @@
+import {ringSize} from "./frontiers.ts";
 import { coils, phase as coilPhase } from "./station.ts";
 import { beacon } from "./rush.ts";
 import { W, H } from "./world.ts";
@@ -60,7 +61,7 @@ export class Brain {
       )
       .sort((a, b) => b.g - a.g || range(p, a) - range(p, b))[0];
     const hazard = (
-      g.arena
+      g.arena===1
         ? coils.find(
             ([x, y], i) =>
               coilPhase(t, i) >= 144 && Math.hypot(p.x - x, p.y - y) < 240,
@@ -78,7 +79,8 @@ export class Brain {
       {x:home.x+Math.sin(phase/50)*160,y:home.y-45} : away;
     const order = g.orders.get(p.team);
     const rally = order && order.until > t && !(guard && t-home.hit < 60) ? order : null;
-    const objective = rally || siegeGoal || (g.mode === 3 ? beacon(t, g.arena)
+    const flag=g.flags[1-p.team];
+    const objective = (g.mode===9&&range(p,{x:5760,y:2304})>ringSize(t)-450?{x:5760,y:2304}:null)|| (flag?.carrier===p.id?g.flags[p.team]:null)||rally||flag || siegeGoal || (g.mode === 3 ? beacon(t, g.arena)
       : g.core?.carrier === p.id ? g.core.exit : g.core);
     // Patrol locally when no opponents are nearby.
     const patrol = Math.sin(phase / 85) > 0 ? 1 : -1;

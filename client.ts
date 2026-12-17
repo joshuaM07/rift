@@ -1,3 +1,11 @@
+
+
+import {skies,field} from "./panorama.ts";
+import {portals,nodes,liftsByMap,sector as region,ringSize} from "./frontiers.ts";
+const scars:number[][]=[];
+const teams=(m:number)=>[5,7,8].includes(m);
+const sides=(m:number)=>m===7?["Survivors","Infected"]:factions;
+
 import {kits,hidden} from "./arsenal.ts";
 import {gearArt,trace} from "./kitArt.ts";
 import {watchUpdates} from "./updates.ts";
@@ -112,7 +120,7 @@ colors.forEach((c, i) => {
   el("palette").append(b);
   if (!i) b.click();
 });
-const modes = ["Classic Riot", "Total Mayhem", "Crown Chase", "Rift Rush", "Core Heist", "Core Siege"];
+const modes = ["Classic Riot", "Total Mayhem", "Crown Chase", "Rift Rush", "Core Heist", "Core Siege","Gun Game","Infection","Capture the Flag","Last Pilot Standing"];
 const board = el("board");
 el("record").textContent = record();
 let trail = career().trail;
@@ -172,6 +180,10 @@ function modeHelp() {
           "Hold the moving rift alone for 4s or land 3 KOs for +1.",
           "Grab the pink core. Reach the green gate for +5. KOs give +1.",
           "Defend your core. Break theirs. Most core HP wins at timeout.",
+          "Each KO upgrades your gun. Six kills win.",
+          "Survive until time runs out. Death turns you infected.",
+          "Take their flag home while yours is safe. First to three.",
+          "One life. Stay inside the shrinking ring. Last survivor wins.",
         ][choice("solomode")];
 }
 modeHelp();
@@ -191,7 +203,7 @@ el("create").onclick = async () => {
   }
 };
 el("join").onclick = () => join();
-el("queue").onclick=()=>{code.value="QUICKPLAY1";join()};
+el("queue").onclick=()=>{code.value="QUICKPLAY2";join()};
 function send(m: any) {
   if (ws?.readyState === 1) ws.send(JSON.stringify({ ...m, version: 6 }));
 }
@@ -200,7 +212,7 @@ let attempts = 0;
 function join() {
   if (ws && ws.readyState < 2) return;
   const key = code.value.trim().toUpperCase();
-  if (key!=="QUICKPLAY1" && !/^[A-F0-9]{10}$/.test(key)) return say("Enter a 10 character code");
+  if (!/^QUICKPLAY[1-5]$/.test(key) && !/^[A-F0-9]{10}$/.test(key)) return say("Enter a 10 character code");
   (document.getElementById("roombots") as HTMLSelectElement).selectedIndex = 0;
   location.hash = key;
   token = sessionStorage.getItem("seat-" + key) || "";
@@ -273,6 +285,7 @@ function join() {
     if (socket !== ws) return;
     reset();
     pending = [];
+    if(status===4002&&!token&&/^QUICKPLAY[2-4]$/.test(key)){code.value="QUICKPLAY"+(+key[9]+1);join();return}
     if (!token || [4001, 4002, 4003, 4004, 4005].includes(status) || attempts >= 15) {
       token = "";
       sessionStorage.removeItem("seat-" + key);
@@ -304,11 +317,12 @@ el("review").onclick=()=>{
   if(!hasHighlight() || state.phase!==2)return;
   playHighlight(performance.now());reviewing=true;menu.hidden=true;
 };
+el("side").onchange=()=>send({type:"side",side:choice("side")-1});
 el("start").onclick = () => {
   if (local) practice();
   else
     send({
-      type: "start",
+      type: "start",unlimited:choice("fuelrule")===1,
       mode: choice("mode"),
       arena: choice("roomarena"),
       bots: choice("roombots"),
@@ -366,13 +380,13 @@ function remember() {
 const chart = document.createElement("canvas");
 chart.width = 640;
 chart.height = 256;
-type Marker = { x:number; y:number; until:number; by:string };
+type Marker = { call?:number; x:number; y:number; until:number; by:string };
 let marker: Marker | undefined;
 let latency = 0, fps = 0, sampled = 0, frames = 0;
 let lastBoard = 0;
 function markPoint(order: Marker) {
   marker = order;
-  say(state.mode === 5 ? order.by + " • Rally here" : "Waypoint set");
+  say(teams(state.mode) ? order.by + " • "+["Rally here","⚠ Danger","◆ Defend","➤ Attack"][order.call||0] : "Waypoint set");
   sound("ready");
 }
 chart.onpointerdown = e => {
@@ -381,11 +395,11 @@ chart.onpointerdown = e => {
   const rect = chart.getBoundingClientRect();
   const x = Math.round((e.clientX-rect.left)*W/rect.width);
   const y = Math.round((e.clientY-rect.top)*H/rect.height);
-  if (state.mode !== 5) markPoint({x,y,until:state.t+600,by:me.name});
+  if (!teams(state.mode)) markPoint({x,y,until:state.t+600,by:me.name});
   else if (local) {
     const order = local.rally(id,x,y);
     if (order) markPoint(order);
-  } else send({type:"rally",x,y});
+  } else send({type:"rally",x,y,call:e.shiftKey?1:e.altKey?2:e.ctrlKey?3:0});
 };
 function showScore() {
   if (!me || !menu.hidden) return;
@@ -410,7 +424,7 @@ function showScore() {
     c.arc(o.x / (W / 640), o.y / (W / 640), r, 0, Math.PI * 2);
     c.fill();
   };
-  for (const [x, y, end] of state.arena ? lifts : vents) {
+  for (const [x, y, end] of state.arena>=2?liftsByMap[state.arena]:state.arena ? lifts : vents) {
     c.fillStyle = "#60d9ff";
     c.fillRect(x / 18 - 1, y / 18, 2, (end - y) / 18);
   }
@@ -419,7 +433,8 @@ function showScore() {
     dot(b, "#ffe068", 7);
     dot({ x: b.nx, y: b.ny }, "#fff", 4);
   }
-  for (const gate of state.arena ? doors : gates) dot(gate, "#c28bff", 5);
+  for(const [i,f] of (state.flags||[]).entries())dot(f,i?"#ff506c":"#42ffea",8);
+  for (const gate of state.arena>=2?portals[state.arena]:state.arena ? doors : gates) dot(gate, "#c28bff", 5);
   for (const v of state.vaults)
     if (v.ready <= state.t && me && dist(me, v) < 700) dot(v, "#ffce54", 4);
   for (const p of state.ps)
@@ -453,7 +468,7 @@ function showScore() {
   }
   const stats = document.createElement("div");
   stats.className = "telemetry";
-  stats.textContent = (state.mode === 5 ? "Tap map to rally" : "Tap map for waypoint") +
+  stats.textContent = (teams(state.mode) ? touch?"Tap map to rally":"Click rally • Shift danger • Alt defend • Ctrl attack" : "Tap map for waypoint") +
     "   •   " + (fps || "–") + " FPS" + (quality.level ? " • AUTO "+(quality.level===2?"ECO":"LITE") : "") + (local ? "   •   SOLO" : "   •   " +
     (latency ? latency+" ms RTT" : "measuring…"));
   board.append(stats,chart);
@@ -520,15 +535,17 @@ function receive(m: any) {
     };
   }
   if (m.full) previous = m;
+  if(m.full)scars.length=0;
   state = m;
   const arrival=performance.now();
   cadence.sample(!local && !m.full && m.phase===1 ? arrival-last : 0);
   last=arrival;
   canvas.dataset.arena = String(state.arena);
+  canvas.dataset.mode=String(state.mode);
   canvas.dataset.rev = String(land.rev);
   const p = state.ps.find((p) => p.id === id);
   if (!p) return;
-  environment(p.y,!!m.arena,m.phase===1 && !document.hidden);
+  environment(p.y,m.arena===1,m.phase===1 && !document.hidden);
   if (m.phase !== 1) reset();
   intensity(
     m.phase === 1 &&
@@ -546,7 +563,7 @@ function receive(m: any) {
   me = { ...p };
   pending = pending.filter((i) => i.n > p.ack);
   if (!me.dead && !state.vaults.some((v) => v.owner === id))
-    for (const i of pending) move(me, i, land);
+    for (const i of pending) move(me, i, land,state.t,state.unlimited);
   if (!local && !m.full && predicted && !predicted.dead && !me.dead &&
       m.phase === 1 && dist(predicted, me) < 55) {
     const weight = remaining(last);
@@ -567,11 +584,14 @@ function receive(m: any) {
   el("room").hidden = false;
   if (!menu.hidden) {
     const sorted = ranked(state.ps);
-    const quick=!local && code.value.toUpperCase()==="QUICKPLAY1";
+    if(state.mode===9||state.mode===6)sorted.sort((a,b)=>Number(b.id===state.winner)-Number(a.id===state.winner));
+    const quick=!local && /^QUICKPLAY[1-5]$/.test(code.value.toUpperCase());
     el("start").hidden=quick;
     el("mode").hidden = quick || m.host !== id || !!local;
     el("roomchaos").hidden = el("mode").hidden;
     el("roomarena").hidden = el("mode").hidden;
+    el("side").hidden=quick||!!local;
+    el("fuelrule").hidden=el("mode").hidden;
     el("roomopts").hidden = el("mode").hidden;
     const seats = Math.max(0,8 - state.ps.filter((p) => !p.bot).length);
     const bots = document.querySelector<HTMLSelectElement>("#roombots")!;
@@ -580,7 +600,7 @@ function receive(m: any) {
     bots.selectedIndex = Math.max(0, Math.min(bots.selectedIndex, seats));
     Array.from(bots.options).forEach((o, i) => (o.disabled = i > seats));
     if (m.phase === 2 && previous.phase !== 2 && !m.full) {
-      const won = state.mode === 5 ? p.team === state.winner : sorted[0].id === id;
+      const won = teams(state.mode) ? p.team === state.winner : state.mode>=6?p.id===state.winner: sorted[0].id === id;
       sound(won ? "win" : "loss");
       if (sorted.length > 1) {
         const before = career();
@@ -594,7 +614,7 @@ function receive(m: any) {
     }
     el("heading").textContent =
       m.phase === 2
-        ? state.mode === 5 ? state.winner < 0 ? "Core Siege • Draw" : factions[state.winner] + " win"
+        ? state.mode>=5&&state.winner<0?"Draw":teams(state.mode)?sides(state.mode)[state.winner] + " win"
         : sorted.length === 1
           ? "Practice complete"
           : sorted[0].name + " wins"
@@ -614,6 +634,13 @@ function receive(m: any) {
       }
       if (rewardLine) medal.textContent += "   •   " + rewardLine;
       el("list").append(medal);
+      const podium=document.createElement("div");
+      podium.className="podium";
+      sorted.slice(0,3).forEach((pilot,i)=>{
+        const step=document.createElement("b");step.textContent=["★ ","2  ","3  "][i]+pilot.name+" • "+pilot.k+" KO";
+        podium.append(step);
+      });
+      el("list").prepend(podium);
     } else
       el("list").innerText = sorted
         .map(
@@ -691,7 +718,7 @@ function updateAccess() {
       !b.owner &&
       b.ready <= state.t,
   );
-  const gate = (state.arena ? doors : gates).some((b) => dist(b, me!) < 76);
+  const gate = (state.arena>=2?portals[state.arena]:state.arena ? doors : gates).some((b) => dist(b, me!) < 76);
   const drop = state.drops.find(
     (d) => d.g !== 6 && !d.wait && dist(d, me!) < 85 && land.visible(me!, d),
   );
@@ -751,7 +778,7 @@ function landmarks(t: number) {
     );
     ctx.restore();
   }
-  for (const b of state.arena ? doors : gates) {
+  for (const b of state.arena>=2?portals[state.arena]:state.arena ? doors : gates) {
     if (Math.abs(b.x - cx) > 1000 || Math.abs(b.y - cy) > 580) continue;
     ctx.save();
     ctx.translate(b.x, b.y);
@@ -771,7 +798,7 @@ function landmarks(t: number) {
   }
 }
 function hazards(t: number, w: number, h: number) {
-  for (const [i, s] of (state.arena ? crystals : shards).entries()) {
+  for (const [i, s] of (state.arena>=2?nodes[state.arena]:state.arena ? crystals : shards).entries()) {
     if (Math.abs(s.x - cx) > w / 2 + 70 || Math.abs(s.y - cy) > h / 2 + 70)
       continue;
     const fuse = state.fuses.find((f) => f.index === i);
@@ -1008,6 +1035,8 @@ function compass(w: number, h: number) {
     ring(x + (p.x / W) * mw, y + (p.y / H) * mw * 0.4, r, col, 1, true);
   let nearest: Pilot | undefined, crown: Pilot | undefined;
   let best = Infinity;
+  for(const [i,f] of (state.flags||[]).entries())dot(f,i?"#ff506c":"#42ffea",5);
+  if(state.mode===9)dot({x:5760,y:2304},"#fff",4);
   if (state.mode === 3) dot(beacon(state.t, state.arena), "#ffe068", 5);
   for (const p of state.ps) {
     if (!p.online || p.dead || concealed(p)) continue;
@@ -1068,7 +1097,7 @@ function compass(w: number, h: number) {
   if (marker) dot(marker,"#ffdf49",4);
   dot(me, state.mode === 5 ? "#ffffff" : "#76ffeb", 3.5);
   label(
-    (state.arena ? sectorName : zone)(me.x, me.y) + "  ◆ " + me.gems,
+    (state.arena>=2?region.bind(null,state.arena):state.arena ? sectorName : zone)(me.x, me.y) + "  ◆ " + me.gems,
     x + mw / 2,
     y + mw * 0.4 + 14,
     mw < 130 ? 9 : 11,
@@ -1249,7 +1278,7 @@ setInterval(() => {
     send({ ...input, type: "input" });
     pending.push({ ...input });
     if (pending.length > 8) pending.shift();
-    if (!me.dead && lock.hidden) move(me, input, land);
+    if (!me.dead && lock.hidden) move(me, input, land,state.t,state.unlimited);
   }
   input.f = held;
   delete input.useKit;delete input.melee;
@@ -1360,7 +1389,7 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY, detail]: any[]) {
     sound("kill");
   }
   if (kind === "shift") {
-    say("Rift moved  •  " + (state.arena ? sectorName : zone)(x, y));
+    say("Rift moved  •  " + (state.arena>=2?region.bind(null,state.arena):state.arena ? sectorName : zone)(x, y));
     sound("ready");
   }
   if (kind === "hold") {
@@ -1391,6 +1420,9 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY, detail]: any[]) {
   if (kind === "collapse" && nearby) say("CAVE-IN • GET OUT!");
   if (kind === "alarm" && nearby)
     say(z === 4 ? "☢ NUKE • MOVE!" : "WORLD EATER");
+  if(nearby&&(kind==="dust"||kind==="boom")){
+    scars.push([x,y,kind==="dust"?4:26]);if(scars.length>72)scars.shift();
+  }
   if (kind === "pulse" && nearby) sound("boom", 80, (x - cx) / 740);
   if (kind === "fire") recoil.set(name, performance.now());
   if (kind === "boom" && nearby) {
@@ -1847,7 +1879,7 @@ function pilot(p: Pilot, t: number, cinema=false) {
     ctx.restore();
   }
   box(-39, -52, 78, 19, p.id === id ? "#124465" : ink + "e6", 9);
-  label((p.team >= 0 ? factions[p.team][0]+" " : "") + p.name.slice(0, p.team>=0?8:10), 0, -39, 11);
+  label((p.team >= 0 ? sides(state.mode)[p.team][0]+" " : "") + p.name.slice(0, p.team>=0?8:10), 0, -39, 11);
   box(-26, -34, 0.52 * p.h, 3, c);
   ctx.restore();
   }
@@ -2071,9 +2103,9 @@ function frame(t: number) {
   if((me.dead || reviewing) && el("killcam").checked && !el("still").checked){
     ctx.setTransform(rw/w,0,0,rh/h,0,0);
     if(replay(ctx,t,w,h,reducedFX(),el("dim").checked,(x,y,z)=>{
-      (state.arena?orbit:backdrop)(ctx,x,y,w,h,t,reducedFX());
+      (state.arena>=2?skies[state.arena-2]:state.arena?orbit:backdrop)(ctx,x,y,w,h,t,reducedFX());
       ctx.translate(w/2,h/2);ctx.scale(z,z);ctx.translate(-x,-y);
-      drawDistrict(ctx,state.arena,x,y,w/z,h/z,t);
+      if(state.arena<2)drawDistrict(ctx,state.arena,x,y,w/z,h/z,t);
       terrain(ctx,land,x,y,w/z,h/z,t);
     },p=>pilot(p,t,true),drawBody)){
       lastFrame=t;
@@ -2082,7 +2114,8 @@ function frame(t: number) {
   }
   if(reviewing){reviewing=false;menu.hidden=false;return}
   const u = Math.min(1, Math.max(0, (t - stepAt) / 50));
-  const pose =
+  const watching=state.mode===9&&me.dead?state.ps.find(p=>p.online&&!p.dead):null;
+  const pose = watching?{...watching}:
     localPrev && dist(me, localPrev) < 110
       ? {
           ...me,
@@ -2128,7 +2161,7 @@ function frame(t: number) {
   // Keep the pilot outside the top HUD even at maximum thrust.
   cy = Math.min(cy, pose.y + (h / 2 - Math.min(166, h * 0.4)) / scale);
   ctx.setTransform(rw/w,0,0,rh/h,0,0);
-  (state.arena ? orbit : backdrop)(
+  (state.arena>=2?skies[state.arena-2]:state.arena ? orbit : backdrop)(
     ctx,
     cx,
     cy,
@@ -2160,8 +2193,8 @@ function frame(t: number) {
     ctx.stroke();
     ctx.restore();
   }
-  if(!reducedFX()) wildlife(ctx,cx,cy,w/scale,h/scale,el("still").checked?0:t,state.arena,state.storm);
-  drawDistrict(ctx,state.arena,cx,cy,w/scale,h/scale,el("still").checked?0:t);
+  if(state.arena<2&&!reducedFX()) wildlife(ctx,cx,cy,w/scale,h/scale,el("still").checked?0:t,state.arena,state.storm);
+  if(state.arena<2)drawDistrict(ctx,state.arena,cx,cy,w/scale,h/scale,el("still").checked?0:t);
   terrain(ctx, land, cx, cy, w / scale, h / scale, el("still").checked ? 0 : t);
   if (!reducedFX()) {
     const depth = Math.max(0, Math.min(1, (cy - 1450) / 400));
@@ -2213,7 +2246,7 @@ function frame(t: number) {
     weather(ctx, land, state.ps, cx, cy, w / scale, h / scale, t, dt);
   else clearWeather();
   hazards(el("still").checked ? 0 : t, w / scale, h / scale);
-  if (state.arena)
+  if (state.arena===1)
     discharges(
       ctx,
       cx,
@@ -2224,6 +2257,10 @@ function frame(t: number) {
       state.t,
     );
   landmarks(t);
+  for(const [x,y,r] of scars)if(Math.abs(x-cx)<w/scale&&Math.abs(y-cy)<h/scale){
+    ctx.fillStyle="#2111227a";ctx.beginPath();ctx.ellipse(x,y,r,r*.54,x,0,7);ctx.fill();
+  }
+  field(ctx,state.arena,state.mode,state.t,state.flags||[],cx,w/scale);
   gearArt(ctx,state.arena,state.broken,state.hazards||[],state.t,el("still").checked?0:t,cx,cy,w/scale,h/scale,reducedFX(),o=>{
     const owner=state.ps.find(p=>p.id===o.id);
     if(!owner)return;
@@ -2245,7 +2282,7 @@ function frame(t: number) {
     ring(0,0,19+pulse,"#ffdf49",3);
     cut("#ffdf49",0,-5,-14,-34,14,-34);
     box(-51,-60,102,21,"#151229ef");
-    label(state.mode===5 ? "RALLY" : "WAYPOINT",0,-45,12);
+    label(teams(state.mode) ? "RALLY" : "WAYPOINT",0,-45,12);
     ctx.restore();
   }
   if (state.core) heistWorld(t);
@@ -2578,7 +2615,7 @@ function frame(t: number) {
       ":" +
       String(seconds % 60).padStart(2, "0") +
       "   •   " +
-      (state.mode===5 ? factions[me.team] : points(me) + " / 15"),
+      (state.mode===6?me.k+" / 6":state.mode===7?sides(7)[me.team]:state.mode===8?factions[me.team]+" "+state.flags[me.team].score+"–"+state.flags[1-me.team].score:state.mode===9?state.ps.filter(p=>p.online&&!p.dead).length+" alive":state.mode===5 ? factions[me.team] : points(me) + " / 15"),
     w / 2,
     32,
     15,
@@ -2592,6 +2629,12 @@ function frame(t: number) {
     49,
     10,
   );
+  if(state.mode===9&&!me.dead&&Math.hypot(me.x-5760,me.y-2304)>ringSize(state.t)-360)
+    label((me.x>5760?"◀ ":"▶ ")+"SAFE ZONE "+(me.y>2304?"↑":"↓"),w/2,98,15);
+  if(state.mode===8){
+    const f=state.flags[1-me.team],target=f.carrier===id?state.flags[me.team]:f;
+    label((target.x>me.x?"▶ ":"◀ ")+(target===f?"STEAL":"RETURN")+"  "+Math.round(dist(me,target)/18)+"m",w/2,99,13);
+  }
   if (state.mode === 3) rushHud(w, h);
   if (state.core) heistHud(w, h);
   if (state.mode === 5) {
@@ -2714,7 +2757,7 @@ function frame(t: number) {
   if (marker) {
     objectiveArrow(w,h,marker,"#ffdf49");
     box(w/2-71,108,142,20,"#1a132ae8");
-    label((state.mode===5 ? "RALLY " : "WAYPOINT ")+Math.round(dist(me,marker)/18)+"m • "+Math.ceil((marker.until-state.t)/20)+"s", w/2,122,11);
+    label((teams(state.mode) ? "RALLY " : "WAYPOINT ")+Math.round(dist(me,marker)/18)+"m • "+Math.ceil((marker.until-state.t)/20)+"s", w/2,122,11);
   }
   if (state.titan) objectiveArrow(w,h,state.titan,"#ff8c35");
   if (state.storm) {
@@ -2723,7 +2766,8 @@ function frame(t: number) {
     label(anomalies[state.storm]+" • "+Math.ceil((state.stormEnd-state.t)/20)+"s",w/2,y,12);
   }
   compass(w, h);
-  if (me.dead) {
+  if(watching)label("SPECTATING  •  "+watching.name,w/2,h-54,15);
+  else if (me.dead) {
     box(w / 2 - 155, h / 2 - 44, 310, 88, opaque, 18);
     label("KO  •  " + deathBy, w / 2, h / 2 - 7, Math.min(19,414/(deathBy.length+6)));
     label("Back in " + (me.dead / 20).toFixed(1) + "s", w / 2, h / 2 + 20, 15);

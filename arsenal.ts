@@ -1,3 +1,4 @@
+import {sites} from "./frontiers.ts";
 import type { Game, Pilot } from "./game.ts";
 import {woundTitan} from "./chaos.ts";
 import type {Cause} from "./finish.ts";
@@ -5,7 +6,7 @@ export const kits=["Grapple","Flame","Sticky","Ricochet","Lightning","Orbital","
 const cooldown=[55,100,148,94,154,360,26,14,19];
 export const drums=[
   [[4680,834],[4820,834],[4960,834],[2450,822],[2670,822],[8120,1102]],
-  [[2290,1166],[2430,1166],[2570,1166],[870,1332],[186,1762],[10650,662]]
+  [[2290,1166],[2430,1166],[2570,1166],[870,1332],[186,1762],[10650,662]],...sites.slice(2).map(row=>[-120,0,120].map(dx=>[row[5][0]+dx,row[5][1]-18]))
 ];
 type XY={x:number;y:number};
 export type Hazard=XY & {kind:"bomb"|"strike"|"rock"|"flame"|"echo"|"slow"|"drum"|"prize"|"spore";id:number;end:number;arg:number};

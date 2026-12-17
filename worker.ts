@@ -1,3 +1,7 @@
+
+
+
+
 import { Encoder } from "./wire.ts";
 declare const files: Record<string, [string, string]>;
 import { Game, idle, player } from "./game.ts";
@@ -33,7 +37,7 @@ export default {
         crypto.randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase(),
       );
     if (
-      (url.pathname!=="/r/QUICKPLAY1" && !/^\/r\/[A-F0-9]{10}$/.test(url.pathname)) ||
+      (!/^[/]r[/]QUICKPLAY[1-5]$/.test(url.pathname) && !/^\/r\/[A-F0-9]{10}$/.test(url.pathname)) ||
       req.headers.get("Upgrade") !== "websocket"
     )
       return new Response(null, { status: 404 });
@@ -54,18 +58,20 @@ export class Room {
   next = 1;
   last = 0;
   publicRoom=false;
+  rotation=2;
   intermission=0;
   launchPublic(){
     const g=this.game;
     if(!this.publicRoom || this.intermission || g.phase===1 || this.peers.size<2)return;
-    g.arena=g.phase===2?1-g.arena:Math.floor(Math.random()*2);
+    g.arena=g.phase===2?(g.arena+1)%this.rotation:Math.floor(Math.random()*this.rotation);
     g.mode=1;
     g.start(0,1,3);
     for(const peer of this.peers.values())this.sync(peer);
     this.run();
   }
   fetch(req:Request) {
-    this.publicRoom=new URL(req.url).pathname==="/r/QUICKPLAY1";
+    this.publicRoom=new URL(req.url).pathname.startsWith("/r/QUICKPLAY");
+    this.rotation=req.url.includes("QUICKPLAY1")?2:5;
     const [client, ws] = Object.values(new WebSocketPair()) as any[];
     ws.accept();
     let id = 0,
@@ -144,7 +150,7 @@ export class Room {
         const order = g.rally(id,m.x,m.y);
         if (order) {
           const team = g.ps.find(p=>p.id===id)?.team;
-          const reply = JSON.stringify({order});
+          const reply = JSON.stringify({order:{...order,call:[1,2,3].includes(m.call)?m.call:0}});
           for (const p of g.ps) {
             const peer = this.peers.get(p.id);
             if (p.team === team && peer && this.tactical.has(peer)) this.write(peer,reply);
@@ -152,9 +158,11 @@ export class Room {
         }
         return;
       }
+      if(m.type==="side"&&!this.publicRoom&&g.phase!==1&&[-1,0,1].includes(m.side))g.ps.find(p=>p.id===id)!.preferred=m.side;
       if (m.type === "start" && !this.publicRoom && id === g.host && g.phase !== 1) {
-        g.arena = m.arena === 1 ? 1 : 0;
-        g.mode = [1, 2, 3, 4, 5].includes(m.mode) ? m.mode : 0;
+        g.arena = [1,2,3,4].includes(m.arena) ? m.arena : 0;
+        g.mode = [1,2,3,4,5,6,7,8,9].includes(m.mode) ? m.mode : 0;
+        g.unlimited=m.unlimited===true;
         g.start(m.bots, m.difficulty, m.chaos);
         for (const w of this.peers.values()) this.sync(w);
         this.run();

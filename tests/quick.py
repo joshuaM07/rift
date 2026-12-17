@@ -17,6 +17,6 @@ with sync_playwright() as pw:
     for p in [a,c]:
         p.wait_for_selector("main",state="hidden")
         p.wait_for_timeout(450)
-        assert p.locator("canvas").first.get_attribute("data-arena") in ["0","1"]
+        assert p.locator("canvas").first.get_attribute("data-arena") in ["0","1","2","3","4"]
     assert not errors,errors
     print("Public queue started two touch clients")

@@ -98,3 +98,9 @@
  #deck #home #power{width:53%}
 }
 #deck #home #join{min-width:44px}
+.podium{display:flex;align-items:end;justify-content:center;gap:4px;margin:5px auto;font-size:11px}
+.podium b{background:linear-gradient(#37648b,#10213e);padding:7px;border-top:2px solid #a8dfff;animation:rise .5s ease-out}
+.podium b:first-child{color:#ffe68a;padding-bottom:19px;border-color:gold;background:linear-gradient(#785123,#251a38)}
+.podium b:nth-child(2){order:-1;padding-bottom:12px}
+@keyframes rise{from{transform:translateY(12px);opacity:0}}
+@media(prefers-reduced-motion:reduce){.podium b{animation:none}}

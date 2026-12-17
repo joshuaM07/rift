@@ -1,3 +1,4 @@
+import {sculpt} from "./frontiers.ts";
 import { station } from "./station.ts";
 export const W = 11520,
   H = 4608;
@@ -99,6 +100,7 @@ export function build(cells: Uint8Array, arena = 0) {
   }
   const cut = (r: number, ...p: number[]) => path(0, r, ...p);
   const ridge = (r: number, ...p: number[]) => path(1, r, ...p);
+  if(arena>=2){sculpt(arena,box,oval,ridge,cut);templates[arena]=cells.slice();return}
   if (arena) {
     station(box, oval, ridge, cut);
     templates[arena] = cells.slice();

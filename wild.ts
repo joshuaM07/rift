@@ -1,3 +1,4 @@
+
 import type { Titan } from "./chaos.ts";
 import { glow } from "./impact.ts";
 import { titans } from "./chaos.ts";
@@ -77,8 +78,8 @@ export function wildlife(c:C,x:number,y:number,w:number,h:number,time:number,are
 
 export function titanArt(c:C,b:Titan,arena:number,t:number,tick:number,low:boolean) {
   const enraged=b.hp<=b.max/2;
-  const ink="#120e2a",hot=enraged?"#ff643a":arena?"#68f7ff":"#ff5ead";
-  const metal=arena?"#6178d5":"#7e49b4";
+  const ink="#120e2a",hot=enraged?"#ff643a":arena===2?"#ffbe42":arena===3?"#ff49c1":arena?"#68f7ff":"#ff5ead";
+  const metal=arena===2?"#bf392a":arena===4?"#81dfff":arena?"#6178d5":"#7e49b4";
   const dt=t/1000;
   for(const m of b.marks){
     c.save();c.translate(m.x,m.y);
@@ -98,7 +99,12 @@ export function titanArt(c:C,b:Titan,arena:number,t:number,tick:number,low:boole
   if(!low)glow(c,0,0,145,enraged?"#ff411caa":"#9d29ff9e");
   for(const side of [-1,1]){
     c.save();c.scale(side,1);
-    if(arena){
+    if(arena>=2){
+      const reach=arena===4?125:arena===3?80:102;
+      face(c,ink,22,-32,reach,-111,76,-13,35,24);
+      face(c,hot,37,-30,reach-9,-95,69,-17,35,11);
+    }
+    if(arena&&arena!==2){
       c.rotate(.16*Math.cos(dt*3));
       for(let j=0;j<3;j++){
         const x=48+j*19;

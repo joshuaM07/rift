@@ -1,3 +1,5 @@
+
+import {caches as seams,liftsByMap} from "./frontiers.ts";
 import { material, inks } from "./spectacle.ts";
 import { stationSteel, reactor } from "./orbit.ts";
 import { caches, lifts } from "./station.ts";
@@ -135,9 +137,9 @@ function tile(l: Land, tx: number, ty: number) {
     return cv;
   }
   c.globalCompositeOperation = "source-atop";
-  if (l.arena) stationSteel(c, left, top);
+  if (l.arena===1||l.arena===3) stationSteel(c, left, top);
   else if (rock.naturalWidth) {
-    const idx = [0, 1, 2, 3, 1][biome(left + 256, top + 256)];
+    const idx = l.arena===4?2:l.arena===2?1:[0, 1, 2, 3, 1][biome(left + 256, top + 256)];
     c.save();
     c.globalAlpha = 0.9;
     c.translate(left + 256, top + 256);
@@ -285,7 +287,7 @@ function tile(l: Land, tx: number, ty: number) {
       c.fillRect(x, y, 4, 2 + n * 2);
       continue;
     }
-    const pal = palettes[l.arena ? 2 : b];
+    const pal = palettes[l.arena===4?2:l.arena===2?4:l.arena ? 3 : b];
     c.fillStyle = pal[2] + "af";
     c.fillRect(x, y, 4, 14);
     c.fillStyle = pal[0];
@@ -424,7 +426,7 @@ function walls(l: Land, left: number, top: number) {
         } else if (start >= 0) {
           const u = x + Math.max(0, nx) * 4,
             v = y + Math.max(0, ny) * 4;
-          const pal = palettes[l.arena ? 3 : biome(u, v)];
+          const pal = palettes[l.arena===4?2:l.arena===2?4:l.arena ? 3 : biome(u, v)];
           faces.push([
             u - (ny ? j - start : 0),
             v - (nx ? j - start : 0),
@@ -499,7 +501,7 @@ function structures(
   h: number,
 ) {
   c.save();
-  for (const [x, top, bottom] of base.arena ? lifts : vents) {
+  for (const [x, top, bottom] of base.arena>=2?liftsByMap[base.arena]:base.arena ? lifts : vents) {
     if (Math.abs(x - cx) > w / 2 + 110) continue;
     const glow = c.createLinearGradient(x - 76, 0, x + 76, 0);
     glow.addColorStop(0, "#55ffff00");
@@ -520,7 +522,7 @@ function structures(
   }
   if (base.arena) {
     c.restore();
-    reactor(c, cx, cy, t, w, h);
+    if(base.arena===1)reactor(c, cx, cy, t, w, h);
     return;
   }
   // Rear hull rigging, broken suspension cables and temple sun dial
@@ -642,7 +644,7 @@ export function terrain(
     }
   c.restore();
   for (const { cv, i, j } of tiles) c.drawImage(cv, i * size, j * size);
-  for (const { x, y } of l.arena ? caches : geodes) {
+  for (const { x, y } of l.arena>=2?seams[l.arena]:l.arena ? caches : geodes) {
     const lip = x + (x > 9000 ? 120 : -120);
     if (!l.solid(lip, y)) continue;
     c.save();

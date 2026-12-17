@@ -114,3 +114,16 @@ Choose one gadget in addition to your power and weapons. Aim with the mouse or r
 Use Q or Power for the selected ability. Cloak conceals you from rival pilots and radar until you attack, take damage or time runs out. Gravity flip lifts you until you dive or the buff ends. Decoy sends out a moving double that can lure bots. Time field slows enemy movement inside its circle. Cloaking affects presentation and targeting. Network snapshots still carry positions.
 
 On Frontier, fire at the red drums over Highwire. On Eclipse Station, try the elevated tramway. Blasts near the middle drums collapse part of the span and send damaging chunks down into the fight. Bloom Maw now leaves toxic spores. Eclipse Engine warns you about vertical attack lanes. Both enrage at half health. Titan kills have a 35% chance to leave a gold Starfall relic for 24 seconds. Pick it up to replace the next gadget use with three staggered orbital strikes.
+
+### v27 • World Expansion
+
+Solo and private rooms now have five maps and ten modes. Inferno Depths has rising lava and staged eruptions. Neon District has a train below the rooftops. Frozen Wasteland has ice, gusts and falling rocks. Use the map to plan a route between lifts, tunnels and gates.
+
+- Gun Game upgrades your gun on each credited KO. Six win the round.
+- Infection converts downed survivors. Stay alive until time expires.
+- Capture the Flag requires your own flag at home to score. Return a dropped flag by touching it. Three captures win.
+- Last Pilot Standing has a shrinking ring, one life and automatic spectating.
+
+Private rooms start with zero bots. Team preferences apply to Siege and Capture the Flag, subject to balance. Hosts can enable infinite jet fuel. On the team map, click to rally or hold Shift for danger, Alt to defend or Ctrl to attack.
+
+Run npm test and npm run build. With Wrangler on port 8787 run python tests/expansion.py using Playwright and CHROME set to the Chromium executable.

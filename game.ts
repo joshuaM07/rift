@@ -1,3 +1,7 @@
+
+import {sites as padsByMap,nodes,portals,liftsByMap,stock,safes,stormWind} from "./frontiers.ts";
+import {extraContacts} from "./rush.ts";
+import {advance,equip,type Flag} from "./rules.ts";
 import {activate,drumHit,hazard,rupture,updateHazards,type Hazard} from "./arsenal.ts";
 import type {Cause} from "./finish.ts";
 import {district} from "./districts.ts";
@@ -69,7 +73,7 @@ export function player(id: number, name: string, c: number, power: number) {
   return {
     id,
     name,
-    team: -1,
+    team: -1, preferred:-1,
     kit:0, kitAt:0, fistAt:0, star:false,slow:false,
     helm: 0, skinTrail: 0, raid: 0, trophies: 0,
     coreDamage: 0,
@@ -178,8 +182,10 @@ export class Land {
     return true;
   }
 }
-export function move(p: Pilot, i: Input, l: Land) {
-  p.a = i.a;
+export function move(p: Pilot, i: Input, l: Land,t=0,unlimited=false) {
+  if(l.arena===4&&p.y<1950)p.v+=stormWind(t)*2;
+  if(unlimited)p.fuel=100;
+      p.a = i.a;
   if (p.dashCd > 0) p.dashCd--;
   if (i.dash && !p.dashCd) {
     p.dashCd = 46;
@@ -188,7 +194,7 @@ export function move(p: Pilot, i: Input, l: Land) {
   }
   const fast = p.power === 2 && p.buff > 0;
   const floor = !l.clear(p.x, p.y + 2);
-  const ice = !l.arena && floor && p.x > 9250 && p.y < 1700;
+  const ice = floor && (l.arena===4||!l.arena && p.x > 9250) && p.y < 1700;
   p.jet = i.j && (fast || p.fuel >= 2);
   p.fuel = fast
     ? 100
@@ -207,16 +213,16 @@ export function move(p: Pilot, i: Input, l: Land) {
       ? floor
         ? -14
         : p.w - (fast ? 4 : 2)
-      : p.w + (l.arena ? 0.88 : 1.55),
+      : p.w + (l.arena===1 ? 0.88 : 1.55),
     19,
   );
-  for (const [x, top, bottom] of l.arena ? lifts : vents)
+  for (const [x, top, bottom] of l.arena>=2?liftsByMap[l.arena]:l.arena ? lifts : vents)
     if (!i.dive && Math.abs(p.x - x) < 76 && p.y > top && p.y < bottom) {
       p.w = Math.max(-29, p.w - 5);
       p.fuel = Math.min(100, p.fuel + 3);
     }
   if(p.power===4 && p.buff && !p.jet && !i.dive)p.w=Math.max(-18,p.w-3.6);
-  const current=district(l.arena,p.x,p.y);
+  const current=l.arena>=2?null:district(l.arena,p.x,p.y);
   if(current===1 && !i.dive)p.v=Math.min(31,p.v+5);
   if(current===2 && !p.jet)p.w=(p.w-.88)*.91;
   if (i.dive && !p.jet) p.w = Math.min(26, p.w + 5);
@@ -248,14 +254,16 @@ export function move(p: Pilot, i: Input, l: Land) {
 type Field = Point & { g: number; id: number; left: number };
 export class Game {
   arena = 0;
+  unlimited=false;
+  flags:Flag[]=[]; contested=false;
   get shards() {
-    return this.arena ? crystals : shards;
+    return this.arena>=2?nodes[this.arena]:this.arena ? crystals : shards;
   }
   get gates() {
-    return this.arena ? doors : gates;
+    return this.arena>=2?portals[this.arena]:this.arena ? doors : gates;
   }
   get contact() {
-    return this.arena ? stationContact : contact;
+    return this.arena>=2?extraContacts[this.arena]:this.arena ? stationContact : contact;
   }
 
   fields: Field[] = [];
@@ -438,7 +446,7 @@ export class Game {
   orders = new Map<number, Point & { until:number; by:string }>();
   rally(id:number,x:number,y:number) {
     const p = this.ps.find(o=>o.id===id);
-    if (!p?.online || p.team < 0 || this.mode !== 5 || this.phase !== 1 ||
+    if (!p?.online || p.team < 0 || ![5,7,8].includes(this.mode) || this.phase !== 1 ||
         !Number.isFinite(x) || !Number.isFinite(y) || x<0 || x>W || y<0 || y>H)
       return;
     const old = this.orders.get(p.team);
@@ -449,7 +457,7 @@ export class Game {
   }
   private lastSites: number[] = [];
   prepareSiege() {
-    const sites = (this.arena ? pads : spawnPads).map(([x,y]) => ({x,y:y-60}));
+    const sites = (this.arena===2?padsByMap[2].slice(0,11):this.arena>=2?padsByMap[this.arena]:this.arena ? pads : spawnPads).map(([x,y]) => ({x,y:y-60}));
     const pairs = sites.flatMap((a,i) => sites.flatMap((b,j) => {
       const d = dist(a,b);
       return d >= 2300 && d <= 3900 && Math.abs(a.y-b.y) < 1750 &&
@@ -459,7 +467,13 @@ export class Game {
     this.lastSites = pairs[Math.floor(Math.random()*pairs.length)];
     this.bases = this.lastSites.map(i => ({...sites[i], hp:integrity, hit:-100}));
     const first = Math.floor(Math.random()*2);
-    this.ps.forEach((p,i) => p.team = (i+first)%2);
+    if(this.ps.every(p=>p.preferred<0)){this.ps.forEach((p,i)=>p.team=(i+first)%2);return}
+    const left=[Math.floor(this.ps.length/2),Math.floor(this.ps.length/2)];
+    left[first]+=this.ps.length%2;
+    for(const p of [...this.ps].sort((a,b)=>Number(b.preferred>=0)-Number(a.preferred>=0))){
+      p.team=left[p.preferred]>0?p.preferred:left[0]===left[1]?first:left[0]>left[1]?0:1;
+      left[p.team]--;
+    }
   }
   strike(team: number, damage: number, attacker?: Pilot) {
     const base = this.bases[team];
@@ -474,7 +488,7 @@ export class Game {
   core: { x: number; y: number; exit: Point; carrier: number; until: number } | null = null;
 
   rollCore(origin: Point) {
-    const sites = (this.arena ? pads : spawnPads)
+    const sites = (this.arena>=2?padsByMap[this.arena]:this.arena ? pads : spawnPads)
       .map(([x, y]) => ({ x, y: y - 42 }))
       .filter(site => this.l.clear(site.x, site.y));
     const choose = (from: Point, min: number, max: number) => {
@@ -519,20 +533,22 @@ export class Game {
   host = 0;
   inputs = new Map<number, Input>();
   spawn(p: Pilot) {
-    if (this.bases.length && p.team < 0) {
+    if(this.mode===7&&p.team<0)p.team=1;
+    if ((this.bases.length||this.flags.length) && p.team < 0) {
       const count = (team: number) => this.ps.filter(o=>o.team===team && o.online).length;
       p.team = count(0) <= count(1) ? 0 : 1;
     }
-    const points = (this.arena ? pads : spawnPads).map(([x, y]) => ({
+    const points = (this.arena>=2?padsByMap[this.arena]:this.arena ? pads : spawnPads).map(([x, y]) => ({
       x,
       y: y - 21,
     }));
     let safe = points.filter(
       (b) => this.l.clear(b.x, b.y) && this.l.solid(b.x, b.y + 22),
     );
+    if(this.arena===2)safe=safe.filter(s=>s.y<2700);
     if (!safe.length) safe = [{ x: 148, y: 679 }];
     const live = this.ps.filter((o) => o !== p && !o.dead && o.online && o.x);
-    const home = this.bases[p.team];
+    const home = this.bases[p.team]||this.flags[p.team]?.home;
     if (home) {
       const rows = this.ps.length>8 ? [0,-58] : [0];
       safe = rows.flatMap(dy=>[-135,135,-70,70,0].map(dx => ({x:home.x+dx,y:home.y+dy})))
@@ -567,6 +583,8 @@ export class Game {
       buff: 0,
       fuel: 100,
     });
+    if(this.mode===6)equip(p);
+    if(this.mode===9&&this.t>0)p.dead=1;
   }
   brains = new Map<number, Brain>();
   difficulty = 1;
@@ -604,8 +622,8 @@ export class Game {
     this.phase = 1;
     this.t = 0;
     this.fields = [];
-    this.drops = this.arena ? supplies() : loot();
-    this.vaults = this.arena ? locks() : vaults();
+    this.drops = this.arena>=2?stock(this.arena):this.arena ? supplies() : loot();
+    this.vaults = this.arena>=2?safes(this.arena):this.arena ? locks() : vaults();
     for (const p of this.ps)
       Object.assign(p, {
         x: 0,
@@ -630,7 +648,17 @@ export class Game {
     this.winner = -1;
     this.orders.clear();
     for (const p of this.ps) p.team = -1;
-    if (this.mode === 5) this.prepareSiege();
+    this.flags=[];this.contested=this.ps.length>1;
+    if(this.mode===5||this.mode===8)this.prepareSiege();
+    if(this.mode===8){
+      this.flags=this.bases.map(({x,y})=>({x,y,home:{x,y},carrier:0,score:0,reset:0}));
+      this.bases=[];
+    }
+    if(this.mode===6){this.drops=[];this.vaults=[]}
+    if(this.mode===7){
+      this.ps.forEach(p=>p.team=0);
+      if(this.ps.length>1)this.ps[Math.floor(Math.random()*this.ps.length)].team=1;
+    }
     for (const p of this.ps) this.spawn(p);
     this.core = null;
     if (this.mode === 4 && this.ps.length) this.rollCore(this.ps[0]);
@@ -666,10 +694,10 @@ export class Game {
           o.id ===
           (id === p.id || id < 0 ? (this.t < p.until ? p.last : -1) : id),
       );
-      p.deaths++;
+      p.deaths++;if(this.mode===7)p.team=1;
       p.streak = 0;
       if (killer) {
-        killer.k++;
+        killer.k++;if(this.mode===6)equip(killer);
         if (!killer.dead) killer.streak++;
         killer.best = Math.max(killer.best, killer.streak);
       }
@@ -681,7 +709,7 @@ export class Game {
         const a = this.ps.find((o) => o.id === p.last);
         if (a) a.assists++;
       }
-      p.dead = 42;
+      p.dead = this.mode===7?28:42;
       this.events.push([
         "ko",
         p.x,
@@ -735,7 +763,7 @@ export class Game {
     this.t++;
     updateHazards(this);
     if (this.chaos) chaosStep(this);
-    if (this.arena)
+    if (this.arena===1)
       for (const [i, [x, y]] of coils.entries()) {
         const tick = phase(this.t, i);
         if (tick === 144) this.events.push(["fuse", x, y, 0]);
@@ -800,6 +828,7 @@ export class Game {
     for (const p of this.ps) {
       if (!p.online) continue;
       if (p.dead) {
+        if(this.mode===9)continue;
         if (!--p.dead) this.spawn(p);
         continue;
       }
@@ -814,6 +843,7 @@ export class Game {
       if (p.buff) p.buff--;
       if (p.regen) p.regen--;
       else if (p.h < 65 && this.t % 3 === 0) p.h = Math.min(65, p.h + 2);
+      
       p.a = i.a;
       if (this.vaults.some((b) => b.owner === p.id)) {
         p.v = p.w = 0;
@@ -838,7 +868,7 @@ export class Game {
           if (p.ammo && p.slot >= 4) continue;
           if (p.bot || !p.ammo || p.slot === d.g) this.take(p, d);
         }
-      if (i.e) {
+      if (i.e && this.mode!==6) {
         p.g = p.g ? 0 : p.ammo ? p.slot : 0;
         i.e = false;
       }
@@ -847,7 +877,7 @@ export class Game {
         i.useKit=i.melee=false;
       }
       const burst = i.dash && !p.dashCd;
-      move(p, i, this.l);
+      move(p, i, this.l,this.t,this.unlimited);
       if (i.dash) i.dash = false;
       if (burst) this.events.push(["dash", p.x, p.y, p.dashDir, p.id]);
       if (p.y > H + 20) {
@@ -914,11 +944,11 @@ export class Game {
         p.delay = delays[g];
         p.v -= v * (g ? 7 : 1);
         p.w -= w * (g ? 6 : 1);
-        if (g && !--p.ammo) p.g = 0;
+        if (g && this.mode!==6 && !--p.ammo) p.g = 0;
       }
     }
     this.shots = this.shots.filter((s) => {
-      let side = this.bases.length ? this.ps.find(o=>o.id===s.id)?.team ?? -1 : -1;
+      let side = (this.bases.length||this.mode===7||this.mode===8) ? this.ps.find(o=>o.id===s.id)?.team ?? -1 : -1;
       const base = this.bases[1-side];
       const n = Math.ceil(Math.hypot(s.v, s.w) / 3);
       for (let k = 0; k < n; k++) {
@@ -926,7 +956,7 @@ export class Game {
         s.y += s.w / n;
         if (s.x < 0 || s.x >= W || s.y < 0 || s.y > H) return false;
         const wall = this.l.solid(s.x, s.y);
-        if(!wall && s.y<1356 && drumHit(this,s.x,s.y,s.id))return false;
+        if(!wall && drumHit(this,s.x,s.y,s.id))return false;
         if (
           !wall &&
           s.g !== 1 &&
@@ -979,6 +1009,8 @@ export class Game {
       }
       return --s.life > 0;
     });
+    if(this.mode>=6||this.arena>=2)advance(this);
+    if(this.mode>=6)return;
     if (this.mode === 3) this.updateRush();
     if (this.mode === 4) this.updateCore();
     if (this.bases.length) {
@@ -998,7 +1030,7 @@ export class Game {
       hazards:this.hazards,broken:this.broken,
       titan: this.titan, storm: this.storm, stormEnd: this.stormEnd, chaos: this.chaos,
       bases: this.bases,
-      winner: this.winner,
+      winner: this.winner, unlimited:this.unlimited, flags:this.flags,
       core: this.core,
       fields: this.fields,
       fuses: this.fuses,

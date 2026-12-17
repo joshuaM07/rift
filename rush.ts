@@ -1,3 +1,5 @@
+import {sites,nodes} from "./frontiers.ts";
+const routes=sites.map(row=>row.slice(0,11).map(([x,y])=>[x,y-100]));
 import { stops, crystals } from "./station.ts";
 // Each stop is followed by a short flight to the next landmark.
 const frontier = [
@@ -16,7 +18,7 @@ export const radius = 180,
   period = 420,
   capture = 80;
 export function beacon(t: number, arena = 0) {
-  const route = arena ? stops : frontier;
+  const route = arena>=2?routes[arena]:arena ? stops : frontier;
   const i = Math.floor(t / period) % route.length;
   const [x, y] = route[i],
     [nx, ny] = route[(i + 1) % route.length];
@@ -60,3 +62,4 @@ function indexShards(shards: typeof crystals) {
 }
 export const contact = indexShards(shards),
   stationContact = indexShards(crystals);
+export const extraContacts=nodes.map(indexShards);

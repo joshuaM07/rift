@@ -1,9 +1,11 @@
+
+
 import {hazard} from "./arsenal.ts";
 import type { Game, Pilot } from "./game.ts";
 import { W, H } from "./world.ts";
 
 export const anomalies = ["", "Jet surge", "Power rush", "Second wind"];
-export const titans = ["Bloom Maw", "Eclipse Engine"];
+export const titans = ["Bloom Maw", "Eclipse Engine","Cinder Wyrm","Grid Reaper","White Fang"];
 export type Titan = {
   x:number; y:number; hp:number; max:number; next:number; hit:number;
   marks: {x:number;y:number}[];
@@ -83,6 +85,8 @@ export function chaosStep(g:Game) {
     if(g.t<b.next) return;
     for(const mark of b.marks){
       g.events.push(["boom",mark.x,mark.y,94]);
+      if(g.arena===4)hazard(g,"rock",mark,-1,27);
+      if(g.arena===2)hazard(g,"bomb",mark,-1,18);
       if(!g.arena)hazard(g,"spore",mark,-1,rage?60:36);
       for(const p of targets) if((g.arena ? Math.abs(p.x-mark.x)<55 && Math.abs(p.y-mark.y)<390 :
         Math.hypot(p.x-mark.x,p.y-mark.y)<104) && g.l.visible(p,mark))
