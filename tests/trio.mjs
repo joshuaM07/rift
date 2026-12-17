@@ -76,7 +76,14 @@ if (process.env.MODE === "4") assert(b.state.mode === 4 && b.state.core?.exit);
 assert.equal(b.state.ps.filter(p=>p.bot).length, 3);
 assert.equal(b.state.ps.filter(p=>p.online).length, 6);
 assert(b.frames.size > 130);
-if(process.env.CHAOS==="3" && Number(process.env.FIGHT_MS)>=30000) assert([...b.frames.values()].some(m=>m.titan && m.storm));
+if(process.env.CHAOS==="3" && Number(process.env.FIGHT_MS)>=30000){
+  const states=[...b.frames.values()];
+  const overlap=states.some(m=>m.titan && m.storm);
+  const killed=states.some(m=>m.events?.some(e=>e[0]==="slain"));
+  console.log({overlap,killed});
+  assert(states.some(m=>m.titan) && states.some(m=>m.storm));
+  assert(overlap || killed,"Titan vanished without a defeat event");
+}
 for (const peer of [b,c,peers[2]]) {
   let matched = 0;
   for (const [tick,m] of peer.frames) {

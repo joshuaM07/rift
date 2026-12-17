@@ -33,7 +33,7 @@ export default {
         crypto.randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase(),
       );
     if (
-      !/^\/r\/[A-F0-9]{10}$/.test(url.pathname) ||
+      (url.pathname!=="/r/QUICKPLAY1" && !/^\/r\/[A-F0-9]{10}$/.test(url.pathname)) ||
       req.headers.get("Upgrade") !== "websocket"
     )
       return new Response(null, { status: 404 });
@@ -53,7 +53,19 @@ export class Room {
   timer = 0;
   next = 1;
   last = 0;
-  fetch() {
+  publicRoom=false;
+  intermission=0;
+  launchPublic(){
+    const g=this.game;
+    if(!this.publicRoom || this.intermission || g.phase===1 || this.peers.size<2)return;
+    g.arena=g.phase===2?1-g.arena:Math.floor(Math.random()*2);
+    g.mode=1;
+    g.start(0,1,3);
+    for(const peer of this.peers.values())this.sync(peer);
+    this.run();
+  }
+  fetch(req:Request) {
+    this.publicRoom=new URL(req.url).pathname==="/r/QUICKPLAY1";
     const [client, ws] = Object.values(new WebSocketPair()) as any[];
     ws.accept();
     let id = 0,
@@ -117,6 +129,7 @@ export class Room {
         if (!this.peers.has(g.host)) g.host = id;
         ws.send(JSON.stringify({ id, token }));
         this.sync(ws);
+        this.launchPublic();
         this.send();
         this.run();
         return;
@@ -138,7 +151,7 @@ export class Room {
         }
         return;
       }
-      if (m.type === "start" && id === g.host && g.phase !== 1) {
+      if (m.type === "start" && !this.publicRoom && id === g.host && g.phase !== 1) {
         g.arena = m.arena === 1 ? 1 : 0;
         g.mode = [1, 2, 3, 4, 5].includes(m.mode) ? m.mode : 0;
         g.start(m.bots, m.difficulty, m.chaos);
@@ -190,6 +203,11 @@ export class Room {
       if (id === g.host) g.host = this.peers.keys().next().value || 0;
       this.send();
       if (!this.peers.size) {
+        if(this.publicRoom){
+          clearTimeout(this.intermission);
+          this.intermission=0;
+          g.phase=0;
+        }
         clearTimeout(this.timer);
         this.timer = 0;
       }
@@ -210,7 +228,7 @@ export class Room {
             }
             this.send();
           }
-        }, 90000),
+        }, this.publicRoom?15000:90000),
       );
     });
     return new Response(null, {
@@ -261,6 +279,12 @@ export class Room {
       }
       // Publish once per tick. Coalesce catch-up work after a delayed timer.
       if (this.game.t !== before || this.game.phase !== 1) this.send();
+      if(this.publicRoom && this.game.phase!==1){
+        this.intermission=setTimeout(()=>{
+          this.intermission=0;
+          this.launchPublic();
+        },8000);
+      }
       this.timer = this.game.phase === 1
         ? setTimeout(tick, Math.max(1, due - Date.now()))
         : 0;

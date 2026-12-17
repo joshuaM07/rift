@@ -147,7 +147,7 @@ export function record(p?: Pilot, won = false, mode = "Classic Riot") {
     " KOs"
   );
 }
-export function openCareer(dialog: HTMLDialogElement) {
+export function openCareer(dialog: HTMLDialogElement,weaponPanel?:()=>void) {
   const s = career();
   dialog.replaceChildren();
   const add = (tag: string, text: string) => {
@@ -175,10 +175,11 @@ export function openCareer(dialog: HTMLDialogElement) {
     b.onclick = () => {
       s.trail = i;
       localStorage.setItem("rift-record", JSON.stringify(s));
-      openCareer(dialog);
+      openCareer(dialog,weaponPanel);
     };
     grid.append(b);
   });
+  weaponPanel?.();
   add("small", "REPEATABLE CONTRACTS");
   goals.forEach(([title, target, unit, reward], i) => {
     add("p", title + "  ·  " + s.contracts[i] + "/" + target + " " + unit + "  ·  +" + reward + " XP");

@@ -35,6 +35,7 @@ export const spawnPads = [
   [9190, 4140],
 ];
 export function zone(x: number, y: number) {
+  if(x>4250 && x<5170 && y<690)return "GALE PASS";
   if (y > 3460)
     return x < 3600 ? "ROOT CRYPT" : x < 7900 ? "CALDERA" : "GLASS SEA";
   if (y > 1700)
@@ -238,6 +239,11 @@ export function build(cells: Uint8Array, arena = 0) {
   box(2510, 240, 44, 600);
   box(3100, 460, 36, 380);
   box(2320, 400, 392, 32);
+  // Two wind-carved ledges and a split shelter below the slipstream.
+  ridge(29,4330,560,4500,583,4670,555);
+  ridge(28,4820,562,4940,586,5100,552);
+  ridge(24,4390,268,4520,221,4570,252);
+  oval(4730,678,78,33);
   // Broken span across the thermal
   ridge(84, 3800, 1660, 3870, 810);
   ridge(66, 5250, 1710, 5300, 920);

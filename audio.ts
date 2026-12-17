@@ -154,6 +154,10 @@ function play(kind: string, g: number) {
       [660, 880, 1108].forEach((f, i) =>
         tone(f, f * 1.04, 0.17, 0.38, "triangle", i * 0.055));
       break;
+    case "precision":
+      tone(1950,1320,.15,.34,"sine");
+      tone(2650,2350,.34,.14,"sine",.055);
+      break;
     case "kill":
       tone(580, 580, 0.12, 0.48, "triangle");
       tone(870, 920, 0.27, 0.54, "triangle", 0.075);

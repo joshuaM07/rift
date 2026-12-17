@@ -78,6 +78,7 @@ export const caches = [
   { x: 9420, y: 3000 },
 ];
 export function sectorName(x: number, y: number) {
+  if(x>720 && x<1750 && y<570)return "NULL CHAMBER";
   return y > 3400
     ? x < 4600
       ? "SCRAP LINE"
@@ -149,6 +150,10 @@ export function locks() {
 type Box = (x: number, y: number, w: number, h: number, v?: number) => void;
 type Stroke = (r: number, ...points: number[]) => void;
 export function station(box: Box, oval: Box, ridge: Stroke, cut: Stroke) {
+  // Broken magnetic bottle. Top and bottom hatches both open to space.
+  box(750,172,345,38);box(1320,172,390,38);
+  box(800,515,238,44);box(1460,515,250,44);
+  box(1200,355,48,204);
   // Open hangars with service hatches and angled launch ramps.
   box(0, 700, 300, 24);
   box(0, 932, 605, 76);

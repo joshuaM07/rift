@@ -83,3 +83,15 @@ Private rooms accept up to 15 pilots. Starting a match with bots fills only the 
 Auto quality is enabled by default in settings. Two slow seconds lower the effects budget. A second drop reduces the internal canvas resolution on wide screens. Ten fast seconds restore one step. The tactical map shows FPS and the active automatic reduction. Low effects remains an independent manual override.
 
 Run `bash tests/release.sh` with Node, Python Playwright, curl and CHROME set to the Chromium executable. It builds the game, checks simulation and projectile fidelity, runs the desktop and touch tests, exercises recovery with three clients and three bots, and holds a 15-socket local Siege for 100 seconds. Run the browser benchmark on the same device before and after graphics changes. It samples a 13-second solo fight, so GPU, scene content and browser scheduling affect results. The socket benchmark measures delivery and continuity from one machine. It does not measure frame rates on separate players' devices.
+
+### Impact replays and Quick Play
+
+Select Quick Play to join one shared public Total Mayhem room. It starts with two connected pilots, allows mid-round joins up to 15 seats, enables bosses and storms and alternates maps after an eight-second intermission. Public seats are reserved for 15 seconds after a disconnect. Private rooms keep their own host controls, zero default bots and 90-second reconnect window.
+
+Direct projectiles and beams landing at least ten world units above the target's center deal 25% extra damage before rounding. A red reticle marks a head hit. Explosions, coils, titan attacks and falls never receive that multiplier. Score attribution and the fatal mechanism are tracked separately. A previous attacker can earn a KO from a fall while the replay shows the fall itself.
+
+The client retains up to ten pilot poses per participant, plus the last personal KO highlight. It reconstructs the impact from the recorded poses, server collision coordinates and final shot segment or detonation center. Camera movement, shattering sparks and ragdoll motion are cosmetic. Replays use the current terrain and are not a recording of the whole scene. Tap or press Space to skip. Turn off Impact replays or enable Reduced motion to disable them. Use Replay last KO on the results screen to see your latest elimination or death.
+
+Weapon mastery on this device unlocks copper, frost and solar trim at 5, 15 and 30 weapon KOs respectively. Score credit for environmental deaths does not count toward weapon ranks. Check Pilot career for progress.
+
+In Frontier, ride Gale Pass above Highwire or dive to resist the wind. In Eclipse Station, enter the Null Chamber above the hangar for weightless drift. Thrust and dive steer you through the split hatches.

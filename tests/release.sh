@@ -21,6 +21,8 @@ curl -sf "$URL/" >/dev/null
 python tests/performance.py
 python tests/browser.py
 python tests/mobile.py
+python tests/impact.py
+python tests/quick.py
 node tests/load.mjs
 MODE=5 CHAOS=3 FIGHT_MS=33000 node tests/trio.mjs
 SIZE=15 SECONDS_PLAYED=100 python tests/endurance.py

@@ -82,7 +82,7 @@ export function chaosStep(g:Game) {
     for(const mark of b.marks){
       g.events.push(["boom",mark.x,mark.y,94]);
       for(const p of targets) if(Math.hypot(p.x-mark.x,p.y-mark.y)<104 && g.l.visible(p,mark))
-        g.hurt(p,-1,32,Math.sign(p.x-mark.x)*18,-16);
+        g.hurt(p,-1,32,Math.sign(p.x-mark.x)*18,-16,{kind:"titan",x:mark.x,y:mark.y,radius:94});
     }
     b.marks=[];
     b.next=g.t+(rage?44:68);

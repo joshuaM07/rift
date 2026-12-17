@@ -1,3 +1,7 @@
+import {drawDistrict} from "./districts.ts";
+import {clearFilm, finish, hasHighlight, playHighlight, replay, samplePose, skipFilm} from "./replay.ts";
+import {title,type Impact} from "./finish.ts";
+import {creditWeapon,masteryPanel,trim} from "./mastery.ts";
 import {Quality,Cadence} from "./pacing.ts";
 import { elbow, poseCycle, stepFall, tumble, type Fall } from "./motion.ts";
 import { wildlife, titanArt } from "./wild.ts";
@@ -117,7 +121,7 @@ let rewardLine = "";
 let lastKO = -Infinity, chain = 0, rival = -1;
 let lastConfirm = -Infinity;
 const profile = document.getElementById("career") as HTMLDialogElement;
-el("record").onclick = () => openCareer(profile);
+el("record").onclick = () => openCareer(profile,()=>masteryPanel(profile,guns));
 profile.onclose = () => {
   trail = career().trail;
 };
@@ -130,6 +134,7 @@ for (const name of [
   "shake",
   "low",
   "adaptive",
+  "killcam",
   "zoom",
   "power",
   "soloarena",
@@ -183,6 +188,7 @@ el("create").onclick = async () => {
   }
 };
 el("join").onclick = () => join();
+el("queue").onclick=()=>{code.value="QUICKPLAY1";join()};
 function send(m: any) {
   if (ws?.readyState === 1) ws.send(JSON.stringify({ ...m, version: 6 }));
 }
@@ -191,7 +197,7 @@ let attempts = 0;
 function join() {
   if (ws && ws.readyState < 2) return;
   const key = code.value.trim().toUpperCase();
-  if (!/^[A-F0-9]{10}$/.test(key)) return say("Enter a 10 character code");
+  if (key!=="QUICKPLAY1" && !/^[A-F0-9]{10}$/.test(key)) return say("Enter a 10 character code");
   (document.getElementById("roombots") as HTMLSelectElement).selectedIndex = 0;
   location.hash = key;
   token = sessionStorage.getItem("seat-" + key) || "";
@@ -289,6 +295,11 @@ el("share").onclick = async () => {
   } catch {
     window.prompt("Copy the invite", location.href);
   }
+};
+let reviewing=false;
+el("review").onclick=()=>{
+  if(!hasHighlight() || state.phase!==2)return;
+  playHighlight(performance.now());reviewing=true;menu.hidden=true;
 };
 el("start").onclick = () => {
   if (local) practice();
@@ -465,6 +476,7 @@ function receive(m: any) {
     injuries.clear();
     recoil.clear();
     falls.length=0;
+    clearFilm();reviewing=false;
     lastVy.clear();
     landings.clear();
     victories.clear();
@@ -524,6 +536,8 @@ function receive(m: any) {
     fx.push({ x: p.x, y: p.y, t: performance.now(), kind: "warp" });
   if (state.t === 3600 && previous.t < 3600) say("30 SECONDS LEFT");
   if (local && !m.full) remember();
+  if(!p.dead && me?.dead) skipFilm();
+  if(m.phase===1 && el("killcam").checked && !el("still").checked) for(const pilot of m.ps) samplePose(pilot);
   const predicted = me;
   me = { ...p };
   pending = pending.filter((i) => i.n > p.ack);
@@ -544,12 +558,14 @@ function receive(m: any) {
     correctionX = correctionY = 0;
     if (!local) localPrev = undefined;
   }
-  menu.hidden = m.phase === 1;
+  menu.hidden = m.phase === 1 || (reviewing && m.phase===2);
   el("home").hidden = true;
   el("room").hidden = false;
   if (!menu.hidden) {
     const sorted = ranked(state.ps);
-    el("mode").hidden = m.host !== id || !!local;
+    const quick=!local && code.value.toUpperCase()==="QUICKPLAY1";
+    el("start").hidden=quick;
+    el("mode").hidden = quick || m.host !== id || !!local;
     el("roomchaos").hidden = el("mode").hidden;
     el("roomarena").hidden = el("mode").hidden;
     el("roomopts").hidden = el("mode").hidden;
@@ -603,7 +619,12 @@ function receive(m: any) {
             (p.online ? "" : " (away)"),
         )
         .join("\n");
-    el("share").hidden = !!local;
+    if(quick){
+      const waiting=state.ps.filter(p=>p.online).length<2;
+      el("heading").textContent=(m.phase===2?el("heading").textContent+" • ":"Quick Play • ")+
+        (waiting?"Waiting for a rival…":"Next round in 8s");
+    }
+    el("share").hidden = !!local || quick;
     el("share").textContent = "Invite　" + location.hash.slice(1);
     el("start").disabled = m.host !== id;
     el("start").textContent =
@@ -616,6 +637,7 @@ function receive(m: any) {
   if (!board.hidden && performance.now()-lastBoard >= 150) showScore();
   updateAccess();
   for (const e of m.events || []) effect(e);
+  if(m.phase!==1) el("review").hidden=m.phase!==2 || !hasHighlight() || el("still").checked || !el("killcam").checked;
 }
 if (
   code.value &&
@@ -1066,6 +1088,7 @@ function reset() {
 }
 onblur = reset;
 onkeydown = (e) => {
+  if(e.code==="Space" && (me?.dead || reviewing) && skipFilm()){e.preventDefault();return}
   if (!menu.hidden || prefs.open) return;
   if (e.code === "Tab") {
     e.preventDefault();
@@ -1122,6 +1145,7 @@ function stick(e: PointerEvent) {
 }
 canvas.onpointermove = stick;
 canvas.onpointerdown = (e) => {
+  if((me?.dead || reviewing) && skipFilm())return;
   canvas.setPointerCapture(e.pointerId);
   touch = e.pointerType === "touch";
   const radarWidth = innerWidth < 800 ? 114 : 160;
@@ -1228,7 +1252,7 @@ let hitUntil = 0,
   flash = 0;
 const falls:Fall[]=[];
 const recoil = new Map<number, number>();
-function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
+function effect([kind, x, y, z, name, angle, sourceX, sourceY, detail]: any[]) {
   const now = performance.now();
   if (kind === "awaken" || kind === "slain" || kind === "storm") {
     say(kind==="storm" ? anomalies[z]+" • 12 seconds" : kind==="awaken" ?
@@ -1244,6 +1268,7 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
     }
   }
   if (kind === "ko") {
+    const impact=detail as Impact|undefined;
     const victim=state.ps.find(o=>o.id===sourceX);
     const killer=state.ps.find(o=>o.id===angle);
     if(victim && Math.hypot(x - cx, y - cy) < 860 && !el("still").checked){
@@ -1253,11 +1278,15 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
     }
     if (typeof angle === "number") victories.set(angle, now);
     if (sourceX === id) {
-      deathBy = z;
+      deathBy = impact?title(impact)+(angle?" • "+z:""):z;
+      if(impact && victim && el("killcam").checked && !el("still").checked){
+        const credit=angle?"KO • "+z:impact.owner===id?"SELF KO":"ENVIRONMENT";
+        finish(now,{...victim,x,y},impact,credit,true);
+      }
       rival = angle ?? -1;
       lastKO = -Infinity;
     }
-    feed.unshift({ text: z + "  ✦  " + name, end: now + 3150 });
+    feed.unshift({ text: z + (impact?.kind==="head"?"  ⌖  ":"  ✦  ") + name, end: now + 3150 });
     feed.length = Math.min(3, feed.length);
     if (angle === id) {
       chain = now - lastKO <= 3000 ? chain + 1 : 1;
@@ -1265,6 +1294,14 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
       streakText = chain > 1 ? (chain === 2 ? "DOUBLE KO" : chain + " × RAPID")
         : sourceX === rival ? "PAYBACK" : sourceY >= 2 ? sourceY + " × STREAK" : "KO";
       if (sourceX === rival) rival = -1;
+      if(impact){
+        if(impact.kind==="head" || impact.bounce || impact.kind==="chain") streakText=title(impact)+(chain>1?" ×"+chain:"");
+        if(victim && el("killcam").checked && !el("still").checked)
+          finish(now,{...victim,x,y},impact,"KO • "+victim.name,false);
+        if(impact.kind==="head")sound("precision");
+        const unlocked=creditWeapon(impact,id);
+        if(unlocked)say(unlocked+" trim unlocked • "+guns[impact.g!]);
+      }
       streakTime = now;
       sound(chain > 1 ? "chain" : "kill");
     }
@@ -1350,6 +1387,7 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
     const group = fx.find(f => f.kind === "hit" && f.z === id && f.name === name && now - f.t < 175);
     if (group) {
       group.angle += angle;
+      if(detail==="head")group.head=true;
       Object.assign(group, { x, y, t: now });
       return;
     }
@@ -1360,7 +1398,7 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
   if (!nearby && kind !== "ray") return;
   if (fx.length > 128) fx.shift();
 
-  fx.push({ kind, x, y, z, name, angle, t: performance.now() });
+  fx.push({ kind, x, y, z, name, angle, head:detail==="head", t: performance.now() });
 }
 function box(
   x: number,
@@ -1701,6 +1739,11 @@ function drawFalls(t:number){
   for(let i=falls.length-1;i>=0;i--){
     const body=falls[i],age=t-body.t;
     if(age>=1700){falls.splice(i,1);continue}
+    drawBody(body,t);
+  }
+}
+function drawBody(body:Fall,t:number){
+    const age=t-body.t;
     stepFall(body,t,(x,y)=>land.solid(x,y));
     const {p,joints}=body;
     const [head,hip,,,,,gun]=joints;
@@ -1729,14 +1772,13 @@ function drawFalls(t:number){
     ctx.translate(-lengths[p.g]/2,0);
     blaster(p.g,color,t);
     ctx.restore();
-  }
 }
 
-function pilot(p: Pilot, t: number) {
-  if (
+function pilot(p: Pilot, t: number, cinema=false) {
+  if (!cinema && (
     Math.abs(p.x - cx) > innerWidth / scale / 2 + 85 ||
     Math.abs(p.y - cy) > innerHeight / scale / 2 + 100
-  ) {
+  )) {
     return;
   }
 
@@ -1757,6 +1799,7 @@ function pilot(p: Pilot, t: number) {
     ctx.fill();
     ctx.restore();
   }
+  if(!cinema){
   ctx.save();
   ctx.translate(0,p.helm || p.power===2 ? -14 : -7);
   if (state.crown === p.id) {
@@ -1786,6 +1829,7 @@ function pilot(p: Pilot, t: number) {
   label((p.team >= 0 ? factions[p.team][0]+" " : "") + p.name.slice(0, p.team>=0?8:10), 0, -39, 11);
   box(-26, -34, 0.52 * p.h, 3, c);
   ctx.restore();
+  }
   if (!el("still").checked && (p.dashTime || (p.buff && p.power === 2))) {
     ctx.save();
     ctx.rotate(Math.atan2(p.w, p.v));
@@ -1801,13 +1845,13 @@ function pilot(p: Pilot, t: number) {
     ctx.restore();
   }
   if (p.safe || p.buff) mantle(p, t);
-  if ((lastVy.get(p.id) || 0) > 7 && p.w === 0 && land.solid(p.x, p.y + 24)) {
+  if (!cinema && (lastVy.get(p.id) || 0) > 7 && p.w === 0 && land.solid(p.x, p.y + 24)) {
     landings.set(p.id, t);
     if (p.id === id) sound("land", lastVy.get(p.id));
     if (!el("still").checked && fx.length < 110)
       fx.push({ kind: "land", x: p.x, y: p.y + 21, t });
   }
-  lastVy.set(p.id, p.w);
+  if(!cinema) lastVy.set(p.id, p.w);
   const squash = el("still").checked
     ? 0
     : Math.max(0, 1 - (t - (landings.get(p.id) ?? -500)) / 160) * 0.18;
@@ -1958,6 +2002,10 @@ function pilot(p: Pilot, t: number) {
     ctx.restore();
   }
   blaster(p.g, c, t, fire);
+  if(p.id===id && trim(p.g)){
+    box(11,-5,15,3,trim(p.g),1);
+    box(lengths[p.g]-6,-5,3,10,trim(p.g),1);
+  }
   if(p.g===1){
     box(17-slide,4,14,7,ink,2);
     for(let k=0;k<3;k++) box(19+k*4-slide,5,2,4,"#ffa837");
@@ -1999,6 +2047,19 @@ function frame(t: number) {
     h / 1000,
     Math.min(w / 1160, h / 650) * [1.22, 1, 0.82][choice("zoom")],
   );
+  if((me.dead || reviewing) && el("killcam").checked && !el("still").checked){
+    ctx.setTransform(rw/w,0,0,rh/h,0,0);
+    if(replay(ctx,t,w,h,reducedFX(),el("dim").checked,(x,y,z)=>{
+      (state.arena?orbit:backdrop)(ctx,x,y,w,h,t,reducedFX());
+      ctx.translate(w/2,h/2);ctx.scale(z,z);ctx.translate(-x,-y);
+      drawDistrict(ctx,state.arena,x,y,w/z,h/z,t);
+      terrain(ctx,land,x,y,w/z,h/z,t);
+    },p=>pilot(p,t,true),drawBody)){
+      lastFrame=t;
+      return;
+    }
+  }
+  if(reviewing){reviewing=false;menu.hidden=false;return}
   const u = Math.min(1, Math.max(0, (t - stepAt) / 50));
   const pose =
     localPrev && dist(me, localPrev) < 110
@@ -2079,6 +2140,7 @@ function frame(t: number) {
     ctx.restore();
   }
   if(!reducedFX()) wildlife(ctx,cx,cy,w/scale,h/scale,el("still").checked?0:t,state.arena,state.storm);
+  drawDistrict(ctx,state.arena,cx,cy,w/scale,h/scale,el("still").checked?0:t);
   terrain(ctx, land, cx, cy, w / scale, h / scale, el("still").checked ? 0 : t);
   if (!reducedFX()) {
     const depth = Math.max(0, Math.min(1, (cy - 1450) / 400));
@@ -2396,9 +2458,10 @@ function frame(t: number) {
       const lift = el("still").checked ? 34 : 30 + u * 39;
       ctx.font = "900 " + size + "px system-ui";
       ctx.textAlign = "center";
-      ctx.strokeText(String(f.angle), 12, -lift);
-      ctx.fillStyle = heavy ? "#ffdc6d" : "#ffffff";
-      ctx.fillText(String(f.angle), 12, -lift);
+      const damage=(f.head?"⌖ ":"")+f.angle;
+      ctx.strokeText(damage, 12, -lift);
+      ctx.fillStyle = f.head?"#ff8197":heavy ? "#ffdc6d" : "#ffffff";
+      ctx.fillText(damage, 12, -lift);
     } else if (f.kind === "dash") {
       ctx.scale(f.z, 1);
       for (let i = 0; i < 6; i++)
@@ -2626,7 +2689,7 @@ function frame(t: number) {
   compass(w, h);
   if (me.dead) {
     box(w / 2 - 155, h / 2 - 44, 310, 88, opaque, 18);
-    label("KO  •  " + deathBy, w / 2, h / 2 - 7, 19);
+    label("KO  •  " + deathBy, w / 2, h / 2 - 7, Math.min(19,414/(deathBy.length+6)));
     label("Back in " + (me.dead / 20).toFixed(1) + "s", w / 2, h / 2 + 20, 15);
   }
 }

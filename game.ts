@@ -1,3 +1,5 @@
+import {district} from "./districts.ts";
+import {contactHit,type Impact} from "./finish.ts";
 import { chaosStep, woundTitan, type Titan } from "./chaos.ts";
 import {
   pads,
@@ -210,6 +212,9 @@ export function move(p: Pilot, i: Input, l: Land) {
       p.w = Math.max(-29, p.w - 5);
       p.fuel = Math.min(100, p.fuel + 3);
     }
+  const current=district(l.arena,p.x,p.y);
+  if(current===1 && !i.dive)p.v=Math.min(31,p.v+5);
+  if(current===2 && !p.jet)p.w=(p.w-.88)*.91;
   if (i.dive && !p.jet) p.w = Math.min(26, p.w + 5);
   if (p.dashTime > 0) {
     p.dashTime--;
@@ -621,8 +626,9 @@ export class Game {
     if (this.mode === 2 && this.ps.length)
       this.mark(this.ps[Math.floor(Math.random() * this.ps.length)].id);
   }
-  hurt(p: Pilot, id: number, h: number, v: number, w: number) {
+  hurt(p: Pilot, id: number, h: number, v: number, w: number, hit?:Impact) {
     if (p.safe || p.dead) return;
+    if(hit?.kind==="head") h*=1.25;
     const dealt = Math.min(p.h, Math.ceil(h)),
       attacker = this.ps.find((o) => o.id === id);
     if (attacker && attacker !== p && p.team >= 0 && attacker.team === p.team) return;
@@ -640,6 +646,7 @@ export class Game {
       dealt,
       attacker?.x,
       attacker?.y,
+      ...(hit?.kind==="head"?["head"]:[]),
     ]);
     if (p.h <= 0) {
       const killer = this.ps.find(
@@ -672,13 +679,14 @@ export class Game {
         killer?.id,
         p.id,
         killer?.streak,
+        hit && {...hit,owner:id},
       ]);
     } else if (id !== p.id) {
       p.last = id;
       p.until = this.t + 80;
     }
   }
-  blast(s: Point & { g: number; id: number }) {
+  blast(s: Point & { g: number; id: number }, chain=false) {
     const r = s.g === 4 ? 226 : s.g === 5 ? 142 : 94;
     if (this.bases.length) {
       const user = this.ps.find(p=>p.id===s.id);
@@ -705,6 +713,7 @@ export class Game {
           (r > 100 ? 168 : 112) * f * (p.id === s.id ? 0.55 : 1),
           (32 * f * (p.x - s.x)) / (d || 1),
           (27 * f * (p.y - s.y)) / (d || 1) - 6,
+          {kind:chain?"chain":"blast",x:s.x,y:s.y,g:chain?undefined:s.g,radius:r},
         );
     }
   }
@@ -721,7 +730,7 @@ export class Game {
           for (const p of this.ps) {
             const r = Math.hypot(p.x - x, p.y - y);
             if (p.online && !p.dead && r <= 205 && this.l.visible({ x, y }, p))
-              this.hurt(p, -1, 38, Math.sign(p.x - x || 1) * 33, -27);
+              this.hurt(p, -1, 38, Math.sign(p.x - x || 1) * 33, -27,{kind:"coil",x,y,radius:205});
           }
         }
       }
@@ -729,7 +738,7 @@ export class Game {
     if (due.length) {
       this.fuses = this.fuses.filter((f) => f.left > 0);
       for (const f of due)
-        this.blast({ ...this.shards[f.index], id: f.id, g: 1 });
+        this.blast({ ...this.shards[f.index], id: f.id, g: 1 },true);
     }
     if (this.mode === 2) {
       const live = this.ps.filter((o) => o.online && !o.dead);
@@ -825,7 +834,7 @@ export class Game {
       if (burst) this.events.push(["dash", p.x, p.y, p.dashDir, p.id]);
       if (p.y > H + 20) {
         p.safe = 0;
-        this.hurt(p, -1, 999, 0, 0);
+        this.hurt(p, -1, 999, 0, 0,{kind:"void",x:p.x,y:p.y});
         continue;
       }
       if (i.f && !p.delay) {
@@ -860,7 +869,7 @@ export class Game {
             );
             if (target) {
               if (!(target.power === 1 && target.buff))
-                this.hurt(target, p.id, 85, 16 * v, 16 * w);
+                this.hurt(target, p.id, 85, 16 * v, 16 * w,contactHit(target.y,x,y,3,p.x,p.y));
               break;
             }
           }
@@ -941,6 +950,7 @@ export class Game {
               s.g === 2 ? 17 : 14,
               s.v * (s.g ? 0.11 : 0.035),
               s.w * (s.g ? 0.11 : 0.035),
+              contactHit(p.y,s.x,s.y,s.g,s.x-s.v*(k+1)/n,s.y-s.w*(k+1)/n,s.uid,s.bounce),
             );
           else this.events.push(["dust", s.x, s.y]);
           return false;

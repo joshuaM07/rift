@@ -406,6 +406,9 @@
         inset 0 -4px #de6729,
         0 4px 16px #ffb0001f;
     }
+    #playnet {display:grid;grid-template-columns: 1.2fr 1fr;gap:5px}
+    #playnet button {padding-inline:3px; font-size:clamp(11px,1.4vw,14px)}
+    #queue {background:linear-gradient(125deg,#9462ff,#6845dc);color:white}
     #create {
       background: #70edee;
       color: #112143;
@@ -638,7 +641,7 @@
         grid-row: 5;
         align-self: center;
       }
-      #home #create {
+      #home #playnet {
         grid-row: 6;
       }
       #home > div:has(#code) {
@@ -788,8 +791,8 @@
           </select>
         </div>
         <div id="launch"><select id="chaos" aria-label="Match events"><option>Standard</option><option>Boss only</option><option>Storms only</option><option>Boss + storms</option></select><button id="solo">Play vs bots</button></div>
-        <small id="netlabel">03　Private match</small
-        ><button id="create">Create private room</button>
+        <small id="netlabel">03　Online</small
+        ><div id="playnet"><button id="queue" title="Public Total Mayhem • 2–15 pilots">Quick Play</button><button id="create">Private</button></div>
         <div>
           <input id="code" maxlength="10" placeholder="Room code" /><button
             id="join"
@@ -829,7 +832,7 @@
           <option>Crown Chase</option>
           <option>Rift Rush</option>
           <option>Core Heist</option><option>Core Siege</option></select
-        ><button id="start">Launch</button
+        ><button id="review" hidden>Replay last KO</button><button id="start">Launch</button
         ><button class="alt" onclick="location.href = '/'">Leave</button>
       </article>
     </section>
@@ -856,7 +859,7 @@
     ><label>Master<input id="master" type="range" value="70" /></label
     ><label>Effects<input id="sfx" type="range" value="80" /></label
     ><label>Music<input id="music" type="range" value="20" /></label>
-    <label>Reduced motion<input id="still" type="checkbox" /></label
+    <label>Impact replays<input id="killcam" type="checkbox" checked /></label><label>Reduced motion<input id="still" type="checkbox" /></label
     ><label>Reduced flashes<input id="dim" type="checkbox" /></label
     ><label>Shake<input id="shake" type="checkbox" checked /></label
     ><label>Auto quality<input id="adaptive" type="checkbox" checked /></label><label>Low effects<input id="low" type="checkbox" /></label

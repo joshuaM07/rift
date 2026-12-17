@@ -694,3 +694,74 @@ test("Tracked projectiles preserve exact state through reorder, reflection and r
     if(shots[0]?.bounce===1) enc.base={};
   }
 });
+
+test("Lethal beam records the helmet contact and firing position, body shot leaves 15 HP",()=>{
+  for(const offset of [0,15]){
+    const g=match(),[a,b]=g.ps;
+    Object.assign(a,{x:350,y:140,g:3,ammo:1});
+    Object.assign(b,{x:520,y:140+offset});
+    g.inputs.set(1,{...idle,f:true,a:0});
+    g.step();
+    const ko=g.events.find(e=>e[0]==="ko");
+    if(!offset){assert(!ko);assert.equal(b.h,15);continue}
+    const hit=ko[8];
+    assert.equal(hit.kind,"head");
+    assert.equal(hit.g,3);
+    assert.equal(hit.owner,a.id);
+    assert.equal(hit.fromX,a.x);
+    assert(hit.y<=b.y-10);
+    assert.equal(a.g,0);
+  }
+});
+test("Reflected projectile uses its new owner and real final segment",()=>{
+  const g=match(),[p,b]=g.ps;
+  Object.assign(p,{x:300,y:200,h:10});
+  Object.assign(b,{x:366,y:200,buff:5});
+  g.inputs.set(1,{...idle,f:true});
+  g.step();g.step();
+  const hit=g.events.find(e=>e[0]==="ko")[8];
+  assert.equal(hit.owner,2);
+  assert.equal(hit.bounce,1);
+  assert.equal(hit.kind,"shot");
+  assert(hit.fromX>hit.x);
+});
+test("Blast source survives a swap, chain and void credit stay separate",()=>{
+  for(const chain of [true,false]){
+    const g=match(),[a,b]=g.ps;
+    b.h=40;
+    g.blast({id:a.id,x:b.x,y:b.y,g:chain?1:5},chain);
+    const hit=g.events.find(e=>e[0]==="ko")[8];
+    assert.equal(hit.kind,chain?"chain":"blast");
+    assert.equal(hit.g,chain?undefined:5);
+    assert.equal(hit.radius,chain?94:142);
+  }
+  const g=match(),[a,b]=g.ps;
+  g.hurt(b,a.id,5,0,0);
+  b.y=4700;
+  g.step();
+  const ko=g.events.find(e=>e[0]==="ko");
+  assert.equal(ko[5],a.id);
+  assert.equal(ko[8].kind,"void");
+  assert.equal(ko[8].owner,-1);
+});
+test("Sky districts change flight on their own map only",()=>{
+  for(const arena of [0,1]){
+    const p=player(1,"Flight",0,0),l=new Land(arena);
+    Object.assign(p,{x:arena?950:4610,y:380,v:0,w:0});
+    assert(l.clear(p.x,p.y));
+    move(p,idle,l);
+    if(arena) assert(Math.abs(p.w)<.01);
+    else assert(p.v>4);
+  }
+});
+
+test("A storm and a living titan coexist in the same simulation snapshot",()=>{
+  const g=match();
+  g.start(0,1,3);
+  g.t=200;
+  chaosStep(g);
+  assert(g.titan);
+  g.t=g.nextStorm;
+  chaosStep(g);
+  assert(g.state().titan && g.state().storm);
+});
