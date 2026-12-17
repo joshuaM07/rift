@@ -622,3 +622,25 @@ for(const arena of [0,1]) test("Titan contribution and storm rotation "+arena,()
   chaosStep(g);
   assert(!g.titan && !g.storm);
 });
+
+import {poseCycle,tumble,stepFall,elbow} from "../motion.ts";
+test("Breathing, weapon cycling and reduced motion",()=>{
+  const p=player(1,"Pilot",0,0);
+  p.g=1;
+  assert.notEqual(poseCycle(p,50,true,3000,true).breath,0);
+  assert.equal(poseCycle(p,50,true,437.5,true).pump,1);
+  assert.equal(poseCycle(p,50,true,750,true).pump,0);
+  assert.deepEqual(poseCycle(p,50,true,440,false),{glance:0,pump:0,breath:0});
+  const joint=elbow(0,0,18,0);
+  assert(Math.abs(Math.hypot(joint.x,joint.y)-12)<.001);
+});
+test("Knockout separates gun, lands on terrain and leaves pilot untouched",()=>{
+  const p={...player(2,"Pilot",0,0),x:0,y:0};
+  const saved=structuredClone(p),body=tumble(p,0,1);
+  for(let t=16;t<1600;t+=16) stepFall(body,t,(_,y)=>y>=100);
+  const [head,hips,,,,,gun]=body.joints;
+  assert(Math.abs(gun.x-hips.x)>50);
+  assert(body.joints.every(j=>j.y<=100 && j.y>55));
+  assert(Math.abs(Math.hypot(head.x-hips.x,head.y-hips.y)-21)<3);
+  assert.deepEqual(p,saved);
+});

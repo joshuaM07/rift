@@ -1,3 +1,4 @@
+import { elbow, poseCycle, stepFall, tumble, type Fall } from "./motion.ts";
 import { wildlife, titanArt } from "./wild.ts";
 import { anomalies, titans } from "./chaos.ts";
 import { expand } from "./wire.ts";
@@ -457,6 +458,7 @@ function receive(m: any) {
     clearWeather();
     injuries.clear();
     recoil.clear();
+    falls.length=0;
     lastVy.clear();
     landings.clear();
     victories.clear();
@@ -1215,6 +1217,7 @@ let fx: any[] = [];
 let hitUntil = 0,
   kick = 0,
   flash = 0;
+const falls:Fall[]=[];
 const recoil = new Map<number, number>();
 function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
   const now = performance.now();
@@ -1232,6 +1235,13 @@ function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
     }
   }
   if (kind === "ko") {
+    const victim=state.ps.find(o=>o.id===sourceX);
+    const killer=state.ps.find(o=>o.id===angle);
+    if(victim && Math.hypot(x - cx, y - cy) < 860 && !el("still").checked){
+      const dir=Math.sign(victim.v) || Math.sign(x-(killer?.x??x)) || 1;
+      if(falls.length >= (el("low").checked?2:6)) falls.shift();
+      falls.push(tumble({...victim,x,y},now,dir));
+    }
     if (typeof angle === "number") victories.set(angle, now);
     if (sourceX === id) {
       deathBy = z;
@@ -1573,6 +1583,145 @@ function riftBurst(u: number, which: number) {
 const landings = new Map<number, number>();
 const lastVy = new Map<number, number>();
 
+function helmet(p:Pilot,t:number,metal:CanvasGradient,flashHit:boolean,motion:boolean,bob:number,
+  flinch:number,hurt:number,won:boolean,shooting:boolean,sway=0){
+  const ink="#12142e";
+  if (p.helm === 1) {
+    ctx.lineWidth=3;
+    ctx.strokeStyle="#ffeb84";
+    ctx.beginPath();ctx.ellipse(0,-32+bob,17,4,0,0,Math.PI*2);ctx.stroke();
+    for (const k of [-1,1]) {
+      ctx.save(); ctx.scale(k,1);
+      cut(ink,12,-12,32,-29,27,-8,16,0);
+      cut("#fffbc3",16,-12,29,-24,24,-10,16,-5);
+      ctx.restore();
+    }
+  } else if (p.helm===2) {
+    for(const side of [-1,1]){
+      ctx.save();ctx.scale(side,1);
+      cut(ink,3,-17,23,-37,20,-12,10,-6);
+      cut("#ff4c59",7,-19,20,-32,16,-15);
+      cut("#ffe095",15,-26,20,-32,18,-25);
+      ctx.restore();
+    }
+  } else if (p.helm===3) {
+    cut(ink,-19,-16,-21,-34,-8,-27,0,-39,9,-27,21,-34,18,-16);
+    cut("#ffc038",-15,-20,-17,-30,-6,-24,0,-35,7,-24,17,-30,15,-20);
+  } else if (p.power === 2) {
+    // Swept fins lean back under thrust.
+    const tilt = p.jet ? 6 : 0;
+    for (let k = 0; k < 3; k++) {
+      const x = k * 10 - 7,
+        y = -30 - k * 2;
+      cut(ink, x - 7, -16, x - 16 - tilt, y, x - 3, y + 3, x + 11, -16);
+      cut(
+        k === 1 ? "#ffef85" : "#ff812d",
+        x - 6,
+        -19,
+        x - 12 - tilt,
+        y + 3,
+        x - 2,
+        y + 6,
+        x + 6,
+        -18,
+      );
+    }
+  } else
+    for (const k of [-1, 1]) {
+      ctx.save();
+      ctx.scale(k, 1);
+      if (p.power === 1) {
+        cut(ink, 4, -18, 6, -31, 16, -29, 25, -20, 20, -6);
+        cut("#a78dff", 7, -21, 9, -28, 14, -27, 21, -19, 18, -13);
+        cut("#fff5ff", 8, -26, 11, -28, 18, -23, 14, -23);
+      } else {
+        ctx.translate(12, -17);
+        ctx.rotate(
+          motion
+            ? Math.min(0.42, Math.abs(p.w) * 0.014 + flinch * 0.25) -
+                bob * 0.045
+            : 0,
+        );
+        cut(ink, -7, -4, 7, -17, 10, 7);
+        cut("#ffbd23", -1, -4, 5, -11, 7, 2);
+      }
+      ctx.restore();
+    }
+  box(-22, -26, 45, 33, ink, 16);
+  box(-20, -24, 41, 29, flashHit ? "white" : metal, 14);
+  box(-13, -22, 14, 3, "#ffffffa8");
+  box(-14, -18, 36, 21, ink, 10);
+  box(-12, -16, 32, 16, lacquer(-16, 16, "#2459ac", "#111331", "#070d2d"), 9);
+  cut("#67bfff4d", -10, -12, -5, -16, 2, -16, -5, -6);
+  const eye = p.h < 30 ? "#ff805e" : p.buff ? "#fff381" : "#cfffff";
+  if (p.helm===3) cut("#fffdd5",0,-30,4,-25,0,-20,-4,-25);
+  if (p.helm===2) cut("#ff465b",-10,-20,5,-16,20,-20,6,-12);
+  const blink = (t + p.id * 391) % 3400 < 90;
+  for (const k of [-1, 1]) {
+    ctx.save();
+    ctx.translate(
+      5 + k * 8 + Math.abs(Math.cos(p.a)) * 1.2 + sway*2,
+      -7 + Math.sin(p.a) * 2,
+    );
+    if (hurt < 160) {
+      cut(eye, -5 * k, -4, 4 * k, 0, -5 * k, 4, -2 * k, 0);
+    } else if (won) {
+      cut(eye, -5, 2, -1, -4, 1, -4, 5, 2, 1, 0, -1, 0);
+    } else {
+      ctx.rotate(-k * (shooting ? 0.52 : p.h < 30 ? -0.25 : 0.22));
+      const h = blink ? 1 : shooting ? 3 : p.jet ? 7 : 5;
+      box(-5, -h / 2, 10, h, eye, 3);
+      if (!blink) box(-4, -h / 2, 8, 1, "#fff");
+    }
+    ctx.restore();
+  }
+  if (p.power === 1) {
+    ring(-17, -6, 8, ink, 1, true);
+    ring(-17, -6, 5, "#c9a4ff", 2);
+    cut("#fff", -20, -6, -17, -10, -14, -6, -17, -2);
+  } else {
+    ring(-17, -6, 6, ink, 1, true);
+    ring(-17, -6, 4, "#ff9926", 1, true);
+    box(-19, -9, 3, 4, "#ffe3a7");
+  }
+}
+
+function drawFalls(t:number){
+  if(el("still").checked) falls.length=0;
+  for(let i=falls.length-1;i>=0;i--){
+    const body=falls[i],age=t-body.t;
+    if(age>=1700){falls.splice(i,1);continue}
+    stepFall(body,t,(x,y)=>land.solid(x,y));
+    const {p,joints}=body;
+    const [head,hip,,,,,gun]=joints;
+    const color=banners[p.team]||colors[p.c],ink="#12142e";
+    ctx.save();
+    ctx.globalAlpha=Math.min(1,(1700-age)/400);
+    ctx.lineCap="round";
+    for(let k=2;k<6;k++){
+      const end=joints[k];
+      ctx.beginPath();ctx.moveTo(hip.x,hip.y);ctx.lineTo(end.x,end.y);
+      ctx.strokeStyle=ink;ctx.lineWidth=11;ctx.stroke();
+      ctx.strokeStyle=k<4?color:"#606996";ctx.lineWidth=6;ctx.stroke();
+      ring(end.x,end.y,5,ink,1,true);
+    }
+    ring(hip.x,hip.y,12,ink,1,true);
+    ring(hip.x,hip.y,9,color,1,true);
+    ctx.save();
+    ctx.translate(head.x,head.y);
+    ctx.rotate(Math.atan2(head.x-hip.x,hip.y-head.y));
+    ctx.scale(Math.cos(p.a)<0?-1:1,1);
+    ctx.translate(0,10);
+    helmet(p,t,lacquer(-27,34,"#fff",color,color,"#182959"),false,true,0,0,0,false,false);
+    ctx.restore();
+    ctx.translate(gun.x,gun.y);
+    ctx.rotate(body.spin);
+    ctx.translate(-lengths[p.g]/2,0);
+    blaster(p.g,color,t);
+    ctx.restore();
+  }
+}
+
 function pilot(p: Pilot, t: number) {
   if (
     Math.abs(p.x - cx) > innerWidth / scale / 2 + 85 ||
@@ -1597,6 +1746,8 @@ function pilot(p: Pilot, t: number) {
     ctx.fill();
     ctx.restore();
   }
+  ctx.save();
+  ctx.translate(0,p.helm || p.power===2 ? -14 : -7);
   if (state.crown === p.id) {
     ctx.save();
     ctx.shadowColor = "#ff8f00";
@@ -1623,6 +1774,7 @@ function pilot(p: Pilot, t: number) {
   box(-39, -52, 78, 19, p.id === id ? "#124465" : ink + "e6", 9);
   label((p.team >= 0 ? factions[p.team][0]+" " : "") + p.name.slice(0, p.team>=0?8:10), 0, -39, 11);
   box(-26, -34, 0.52 * p.h, 3, c);
+  ctx.restore();
   if (!el("still").checked && (p.dashTime || (p.buff && p.power === 2))) {
     ctx.save();
     ctx.rotate(Math.atan2(p.w, p.v));
@@ -1702,15 +1854,25 @@ function pilot(p: Pilot, t: number) {
     }
     ctx.restore();
   }
+  const motion = !el("still").checked;
+  const age=t-(recoil.get(p.id)??-9999);
+  const {breath,glance,pump}=poseCycle(p,t,grounded,age,motion);
+  const sway=glance*(p.power===1?-1:1);
+  ctx.translate(sway*1.8,-breath*.65);
   const flashHit = t - (injuries.get(p.id) ?? -999) < 90 && !el("dim").checked;
   const metal = lacquer(-27, 34, "#f0ffff", c, c, "#182959");
   box(-23, -8, 14, 23, ink, 6);
   box(-21, -5, 10, 16, lacquer(-5, 16, "#ffdf6a", "#ff8829", "#ae2334"), 4);
   box(-21, 6, 10, 3, "#ffeec0", 1);
+  ctx.save();
+  ctx.translate(0,14);
+  ctx.scale(1+breath*.035,1+breath*.048);
+  ctx.translate(0,-14);
   box(-14, -5, 27, 22, ink, 9);
   box(-11, -2, 21, 16, lacquer(0, 15, "#fff", "#94a8d7", "#263069"), 6);
   cut("#26244e", -9, 3, -5, 1, 10, 10, 6, 14);
   box(-4, 7, 8, 6, c, 1);
+  ctx.restore();
   const wave = el("still").checked ? 0 : t * 0.018;
   function ribbon(k: number) {
     const q = k / 8;
@@ -1740,121 +1902,39 @@ function pilot(p: Pilot, t: number) {
   const hurt = t - (injuries.get(p.id) ?? -999);
   const won = t - (victories.get(p.id) ?? -999) < 900;
   const shooting = t - (recoil.get(p.id) ?? -999) < 205;
-  const motion = !el("still").checked;
-  const bob = motion ? Math.sin(t / 180 + p.id) * 1.05 : 0;
+  const bob = motion ? -breath*.74 + (grounded ? Math.cos(t*.038)*stride : Math.sin(t*.007)*.75) : 0;
+  ctx.rotate(sway*.19-pump*.09);
   const flinch = motion ? Math.max(0, 1 - hurt / 180) : 0;
   ctx.translate(-flinch * 3, bob + flinch * 2);
   ctx.rotate(-flinch * 0.24);
   ctx.rotate(Math.sin(p.a) * 0.16);
-  if (p.helm === 1) {
-    ctx.lineWidth=3;
-    ctx.strokeStyle="#ffeb84";
-    ctx.beginPath();ctx.ellipse(0,-32+bob,17,4,0,0,Math.PI*2);ctx.stroke();
-    for (const k of [-1,1]) {
-      ctx.save(); ctx.scale(k,1);
-      cut(ink,12,-12,32,-29,27,-8,16,0);
-      cut("#fffbc3",16,-12,29,-24,24,-10,16,-5);
-      ctx.restore();
-    }
-  } else if (p.helm===2) {
-    for(const side of [-1,1]){
-      ctx.save();ctx.scale(side,1);
-      cut(ink,3,-17,23,-37,20,-12,10,-6);
-      cut("#ff4c59",7,-19,20,-32,16,-15);
-      cut("#ffe095",15,-26,20,-32,18,-25);
-      ctx.restore();
-    }
-  } else if (p.helm===3) {
-    cut(ink,-19,-16,-21,-34,-8,-27,0,-39,9,-27,21,-34,18,-16);
-    cut("#ffc038",-15,-20,-17,-30,-6,-24,0,-35,7,-24,17,-30,15,-20);
-  } else if (p.power === 2) {
-    // Swept fins lean back under thrust.
-    const tilt = p.jet ? 6 : 0;
-    for (let k = 0; k < 3; k++) {
-      const x = k * 10 - 7,
-        y = -30 - k * 2;
-      cut(ink, x - 7, -16, x - 16 - tilt, y, x - 3, y + 3, x + 11, -16);
-      cut(
-        k === 1 ? "#ffef85" : "#ff812d",
-        x - 6,
-        -19,
-        x - 12 - tilt,
-        y + 3,
-        x - 2,
-        y + 6,
-        x + 6,
-        -18,
-      );
-    }
-  } else
-    for (const k of [-1, 1]) {
-      ctx.save();
-      ctx.scale(k, 1);
-      if (p.power === 1) {
-        cut(ink, 4, -18, 6, -31, 16, -29, 25, -20, 20, -6);
-        cut("#a78dff", 7, -21, 9, -28, 14, -27, 21, -19, 18, -13);
-        cut("#fff5ff", 8, -26, 11, -28, 18, -23, 14, -23);
-      } else {
-        ctx.translate(12, -17);
-        ctx.rotate(
-          motion
-            ? Math.min(0.42, Math.abs(p.w) * 0.014 + flinch * 0.25) -
-                bob * 0.045
-            : 0,
-        );
-        cut(ink, -7, -4, 7, -17, 10, 7);
-        cut("#ffbd23", -1, -4, 5, -11, 7, 2);
-      }
-      ctx.restore();
-    }
-  box(-22, -26, 45, 33, ink, 16);
-  box(-20, -24, 41, 29, flashHit ? "white" : metal, 14);
-  box(-13, -22, 14, 3, "#ffffffa8");
-  box(-14, -18, 36, 21, ink, 10);
-  box(-12, -16, 32, 16, lacquer(-16, 16, "#2459ac", "#111331", "#070d2d"), 9);
-  cut("#67bfff4d", -10, -12, -5, -16, 2, -16, -5, -6);
-  const eye = p.h < 30 ? "#ff805e" : p.buff ? "#fff381" : "#cfffff";
-  if (p.helm===3) cut("#fffdd5",0,-30,4,-25,0,-20,-4,-25);
-  if (p.helm===2) cut("#ff465b",-10,-20,5,-16,20,-20,6,-12);
-  const blink = (t + p.id * 391) % 3400 < 90;
-  for (const k of [-1, 1]) {
-    ctx.save();
-    ctx.translate(
-      5 + k * 8 + Math.abs(Math.cos(p.a)) * 1.2,
-      -7 + Math.sin(p.a) * 2,
-    );
-    if (hurt < 160) {
-      cut(eye, -5 * k, -4, 4 * k, 0, -5 * k, 4, -2 * k, 0);
-    } else if (won) {
-      cut(eye, -5, 2, -1, -4, 1, -4, 5, 2, 1, 0, -1, 0);
-    } else {
-      ctx.rotate(-k * (shooting ? 0.52 : p.h < 30 ? -0.25 : 0.22));
-      const h = blink ? 1 : shooting ? 3 : p.jet ? 7 : 5;
-      box(-5, -h / 2, 10, h, eye, 3);
-      if (!blink) box(-4, -h / 2, 8, 1, "#fff");
-    }
-    ctx.restore();
-  }
-  if (p.power === 1) {
-    ring(-17, -6, 8, ink, 1, true);
-    ring(-17, -6, 5, "#c9a4ff", 2);
-    cut("#fff", -20, -6, -17, -10, -14, -6, -17, -2);
-  } else {
-    ring(-17, -6, 6, ink, 1, true);
-    ring(-17, -6, 4, "#ff9926", 1, true);
-    box(-19, -9, 3, 4, "#ffe3a7");
-  }
+  helmet(p,t,metal,flashHit,motion,bob,flinch,hurt,won,shooting,sway);
   ctx.restore();
-  ctx.translate(4, 5);
-  ctx.rotate(d === 1 ? p.a : Math.PI - p.a);
-  const fire = Math.max(0, 1 - (t - (recoil.get(p.id) ?? -500)) / 125);
-  const force = el("still").checked
-    ? 0
-    : fire * [0.32, 0.95, 0.83, 0.6, 1, 0.55][p.g];
-  ctx.rotate(-force * 0.21);
-  ctx.translate(-force * 8, 0);
-  box(-7, -2, 21, 10, ink, 5);
-  box(-5, 0, 18, 5, metal, 3);
+  const fire = Math.min(1,Math.max(0,1-age/125));
+  const force = motion ? fire * [0.32, 0.95, 0.83, 0.6, 1, 0.55][p.g] : 0;
+  const aim=(d===1?p.a:Math.PI-p.a)-force*.21+breath*.022+glance*.16
+    +pump*(p.g===1?-.21:p.g===2?.33:-.38);
+  const gripY=5-breath*.35+glance*2;
+  function arm(x:number,y:number,reach:number,offset:number,near:boolean){
+    const dx=reach-force*8;
+    const u=4+Math.cos(aim)*dx-Math.sin(aim)*offset;
+    const v=gripY+Math.sin(aim)*dx+Math.cos(aim)*offset;
+    const joint=elbow(x,y,u,v);
+    ctx.lineJoin=ctx.lineCap="round";
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(joint.x,joint.y);ctx.lineTo(u,v);
+    ctx.strokeStyle=ink;ctx.lineWidth=10;ctx.stroke();
+    ctx.strokeStyle=near?c:"#67749c";ctx.lineWidth=6;ctx.stroke();
+    ring(joint.x,joint.y,3,"#344573",1,true);
+    ring(u,v,5,ink,1,true);
+    ring(u,v,3,near?"#c5ecff":c,1,true);
+  }
+  const slide=p.g===1?10*pump:0;
+  const mag=p.g===2?pump*10:0;
+  if (!mag) arm(8,6,22-slide,6,false);
+  ctx.save();
+  ctx.translate(4,gripY);
+  ctx.rotate(aim);
+  ctx.translate(-force*8,0);
   if (fire && !el("dim").checked) {
     ctx.save();
     ctx.translate(lengths[p.g], 0);
@@ -1865,6 +1945,18 @@ function pilot(p: Pilot, t: number) {
     ctx.restore();
   }
   blaster(p.g, c, t, fire);
+  if(p.g===1){
+    box(17-slide,4,14,7,ink,2);
+    for(let k=0;k<3;k++) box(19+k*4-slide,5,2,4,"#ffa837");
+  } else if(p.g===2 && mag){
+    box(9,5+mag,9,10,ink,2);
+    box(10,7+mag,7,3,"#9effee");
+  } else if(p.g===3 && pump){
+    box(15,0,24*pump,3,"#fff6b4");
+  }
+  ctx.restore();
+  if (mag) arm(8,6,13,12+mag,false);
+  arm(-8,6,8,6,true);
   ctx.restore();
 }
 let lastFrame = 0;
@@ -2131,6 +2223,7 @@ function frame(t: number) {
   }
   drawnPilots.clear();
   drawnShots.clear();
+  drawFalls(t);
   for (const p of state.ps) {
     if (p.dead || !p.online) continue;
     const visible = p.id === id ? pose :
