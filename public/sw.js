@@ -1,9 +1,11 @@
-const cacheName = "rift-v29";
+const cacheName = "rift-v30";
 self.oninstall = (e) =>
   e.waitUntil(
     (async () => {
       const cache = await caches.open(cacheName);
-      const res = await fetch("/", { cache: "reload" });
+      const res = await fetch("/?install="+Date.now(), { cache: "no-store" });
+      const build=(await res.clone().text()).match(/data-build="(\d+)"/)?.[1];
+      if(!res.ok || cacheName!=="rift-v"+build)throw Error("Mismatched build");
       const css = (await res.clone().text()).match(/href="(\/assets\/[^"]+\.css)"/)?.[1];
       const script = (await res.clone().text()).match(
         /src="(\/assets\/[^"]+\.js)"/,
@@ -44,7 +46,13 @@ self.onfetch = (e) => {
     u.pathname !== "/new"
   )
     e.respondWith(
-      caches.match(e.request).then((hit) => hit || fetch(e.request)),
+      caches.open(cacheName).then(async cache=>{
+        if(u.pathname==="/" && u.searchParams.has("check"))return fetch(e.request);
+        if(u.pathname==="/" && u.search){
+          try{return await fetch(e.request)}catch{return (await cache.match("/"))||Response.error()}
+        }
+        return (await cache.match(e.request)) || fetch(e.request);
+      }),
     );
 };
 self.onmessage = event => {if(event.data==="apply")self.skipWaiting()};

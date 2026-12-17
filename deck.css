@@ -117,3 +117,11 @@
 #guide summary{cursor:pointer;font-weight:800}
 #guide p{font-size:13px;line-height:1.45;color:#edf4ff}
 #prefs{overflow-y:auto}
+#deck #release{position:fixed;z-index:8;top:max(7px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));width:auto;margin:0;min-height:34px;padding:6px 13px;font:800 13px system-ui;letter-spacing:0;text-transform:none;color:#89fff1;border:1px solid #64e9d599;background:#09132bf5}
+#maintenance{display:block;background:#101933;border:1px solid #77fff24a;border-radius:12px;padding:12px;margin:0 0 14px;text-align:left}
+#maintenance strong,#maintenance span{display:block;font:800 14px system-ui;color:white}
+#maintenance span{font-weight:500;color:#82f9ec;margin:5px 0 10px}
+#maintenance div{display:flex;gap:8px}
+#maintenance button{font:800 13px system-ui;margin:0;flex:1;padding:8px 5px;width:auto;min-height:42px}
+#reloadBuild{color:white;background:#364770}
+#upgrade{top:max(8px,env(safe-area-inset-top))}

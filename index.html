@@ -704,7 +704,7 @@
     </div>
     <small>EXPOSED WHILE DECODING</small>
   </aside>
-  <main id="deck"><span id="release">RIFT RIOT　/　v29</span><button id="upgrade" hidden>Update ready • Restart</button>
+  <main id="deck"><button id="release" data-build="30" aria-label="Version and updates">v30 · Updates</button><button id="upgrade" hidden>Update ready • Restart</button>
     <aside id="hero">
       <h1>RIFT <b>RIOT</b></h1>
       <img src="/hero.webp" alt="Jetpack pilot" /><small
@@ -796,6 +796,11 @@
   <aside hidden id="board"></aside>
   <button aria-label="Settings" id="settings">⚙</button>
   <dialog id="prefs">
+    <div id="maintenance">
+      <strong id="running"></strong>
+      <span role="status" id="freshness"></span>
+      <div><button id="checkBuild">Check for updates</button><button id="reloadBuild">Reload game</button></div>
+    </div>
     <details id="guide"><summary>Companions &amp; corruption</summary>
     <p>Left thumb moves. Drag up to fly or down to dive. Hold the right side to fire and drag to aim. Tap the map to mark a destination.</p>
     <p>Companions grow through combat and survival. Pyrofang burns, Voltik chains lightning, Wraith ambushes from behind, Bulwark absorbs damage, Leech heals, Fenrir hunts wounded pilots, Voidling pulls and Frostbite slows.</p>

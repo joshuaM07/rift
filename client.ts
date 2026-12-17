@@ -80,12 +80,12 @@ el("settings").onclick = () => {
       : "Online • match continues"
     : "Flight deck";
   prefs.showModal();
+  prefs.scrollTop=0;
   if(local) environment(0,false,false);
 };
 addEventListener("pointerdown", unlock);
-if ("serviceWorker" in navigator)
-  watchUpdates()
-    .catch(() => say("Offline cache unavailable"));
+el("release").onclick=()=>el("settings").click();
+watchUpdates();
 if (!navigator.onLine) say("Offline • practice available");
 let color = 0,
   id = 1,
