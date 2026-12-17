@@ -1095,3 +1095,39 @@ test("Hunt runs for two full rotations with bots, score reset and no soft lock",
  }
  assert.equal(changes,2);assert.equal(h.round,3);
 });
+
+import {deployment} from "../forecast.ts";
+test("Hunt projects only available seats, skipping players on cooldown",()=>{
+ assert.equal(deployment([210,0,0],[[0,100],[1,210]],0,0),210);
+ assert.equal(deployment([210,0,0],[[0,100],[1,210]],0,1),100);
+ assert.equal(deployment([210,0,0],[[0,100],[1,210]],0,2),null);
+ assert.equal(deployment([240],[],1,0),240);
+ assert.equal(deployment([0,0],[[0,80],[1,80]],0,1),80);
+ assert.equal(deployment([0],[[0,30]],0,-1),null);
+});
+test("Hunt carries round progress through a KO but strips temporary power",()=>{
+ const g=new Game(),h=new Hunt(g);joinHunt(h,1);
+ const p=g.ps.find(p=>p.id===1);
+ Object.assign(p,{rank:2,xp:70,k:6,skill:5,mutant:2,mutGun:0,asc:110,safe:0});
+ g.hurt(p,-1,999,0,0);h.step();assert.ok(!h.active(1));
+ h.clock+=300;h.fill();
+ const q=g.ps.find(p=>p.id===1);
+ assert.deepEqual([q.rank,q.xp,q.k,q.skill,q.mutant,q.deaths,q.asc,q.h],[2,70,6,5,2,1,0,100]);
+ g.t=roundTicks-1;h.step();
+ const next=g.ps.find(p=>p.id===1);
+ assert.deepEqual([next.xp,next.k,next.mutant,next.deaths],[0,0,-1,0]);
+});
+test("Repeated eight-seat wipes admit the oldest eligible wave and leave observers out",()=>{
+ const g=new Game(),h=new Hunt(g);
+ for(let i=1;i<=24;i++)joinHunt(h,i,i>20);
+ for(let wave=0;wave<20;wave++){
+   const expected=h.queue.slice(0,8);
+   for(const pilot of g.ps){pilot.safe=0;g.hurt(pilot,-1,999,0,0)}
+   h.step();assert.equal(g.ps.length,0);
+   for(let i=0;i<299;i++)h.step();
+   assert.equal(g.ps.length,0);h.step();
+   assert.deepEqual(g.ps.map(p=>p.id),expected);
+   assert.equal(new Set([...h.queue,...g.ps.map(p=>p.id)]).size,20);
+   assert.ok(g.ps.every(p=>p.id<=20&&!p.bot));
+ }
+});

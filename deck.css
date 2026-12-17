@@ -145,3 +145,5 @@ body.spectating #pads,body.spectating #access,body.spectating #ritual{display:no
 #huntHelp{font-size:13px;margin:9px 0;color:#ffda71}
 #huntHelp p{font-size:13px;color:white}
 @media(max-width:500px){#gallery button{padding:6px;font-size:11px}#gallery header{font-size:10px;left:44%}#matchline{font-size:10px}}
+#matchline.imminent{color:#ffe372}
+#huntFeed{position:absolute;bottom:max(69px,calc(env(safe-area-inset-bottom) + 65px));left:50%;transform:translateX(-50%);background:#0a0d27ed;border:1px solid #e7926766;color:#ffe2bc;border-radius:9px;padding:5px 12px;font:800 12px system-ui;white-space:nowrap;pointer-events:none}

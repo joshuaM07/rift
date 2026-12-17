@@ -44,9 +44,15 @@ export class Hunt{
     const ticket=this.tickets.get(id);
     if(ticket){ticket.online=true;ticket.grace=0;this.fill()}
   }
-  forget(id:number){this.leave(id);this.tickets.delete(id)}
+  forget(id:number){this.leave(id);this.tickets.delete(id);this.progress.delete(id)}
+  private progress=new Map<number,Partial<Pilot>>();
   private drop(s:Seat,penalty:boolean){
     const g=this.game,id=s.id;
+    const pilot=g.ps.find(p=>p.id===id);
+    if(pilot&&this.tickets.has(id)){
+      const {xp,rank,k,deaths,assists,damage,best,bonus,skill,mutGun,mutant,job,trophies,rivalId,losses}=pilot;
+      this.progress.set(id,{xp,rank,k,deaths,assists,damage,best,bonus,skill,mutGun,mutant,job,trophies,rivalId,losses});
+    }
     g.ps=g.ps.filter(p=>p.id!==id);
     g.inputs.delete(id);g.brains.delete(id);
     for(const v of g.vaults)if(v.owner===id)v.owner=0;
@@ -62,6 +68,7 @@ export class Hunt{
     const p=template?{...template}:player(this.nextBot++,i===7?"AI Reef":botName(i),i,i%5);
     p.team=s.team;p.job=(p.id+g.arena)%4;
     if(!template){p.bot=true;p.pet=i;p.kit=i%5;g.brains.set(p.id,new Brain())}
+    if(template)Object.assign(p,this.progress.get(id));
     s.id=p.id;g.ps.push(p);g.spawn(p);
   }
   fill(){
@@ -105,6 +112,7 @@ export class Hunt{
     const rotate=g.t>=roundTicks;
     if(rotate){
       const [a,b]=g.huntScore;
+      this.progress.clear();
       const carry=this.seats.map(s=>s.id);
       g.ps=[];g.arena=(g.arena+1)%5;g.start(0,1,3);g.huntScore=[0,0];this.round++;
       this.seats.forEach((s,i)=>{s.id=0;if(carry[i])this.deploy(s,carry[i])});

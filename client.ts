@@ -1,3 +1,4 @@
+import {deployment} from "./forecast.ts";
 
 
 import {skies,field} from "./panorama.ts";
@@ -122,6 +123,7 @@ colors.forEach((c, i) => {
   el("palette").append(b);
   if (!i) b.click();
 });
+let huntFeedTimer=0;
 let watchOnly=false,observing=false;
 type ArenaInfo={queue:number[],waits:number[],gaps:number[][],score:number[],round:number};
 let hunt:ArenaInfo|undefined;
@@ -493,7 +495,7 @@ function showScore() {
   board.append(stats,chart);
   const caption = document.createElement("small");
   caption.textContent =
-    state.mode === 5 ? "W • Wardens (cyan)     R • Ravagers (red)     ◎ • Core" :
+    hunt?"Infected +5 • Mana +8 • Rift +1 • Rival +1 • Team kill −3":state.mode === 5 ? "W • Wardens (cyan)     R • Ravagers (red)     ◎ • Core" :
     state.core ? "PINK   Core   •   GREEN   Extraction   •   RED   Rival" :
     "BLUE   Lift   •   GOLD   Vault    •    PURPLE   Gate    •    RED   Rival";
   board.append(caption);
@@ -1361,6 +1363,13 @@ const falls:Fall[]=[];
 const recoil = new Map<number, number>();
 function effect([kind, x, y, z, name, angle, sourceX, sourceY, detail]: any[]) {
   const now = performance.now();
+  if(kind==="ko"&&observing){
+    const ticker=el("huntFeed");
+    ticker.textContent=sourceX===id?"Eliminated by "+z+" • Back in line":z+"   ✦   "+name;
+    ticker.hidden=false;
+    clearTimeout(huntFeedTimer);
+    huntFeedTimer=window.setTimeout(()=>ticker.hidden=true,3600);
+  }
   if(kind==="soul"){
     if(!z||z===id){say(name);sound(!z?"riftcall":"chain")}
     return;
@@ -2932,15 +2941,26 @@ function setGallery(on:boolean){
   if(on===observing)return;
   observing=on;gallery.hidden=!on;document.body.classList.toggle("spectating",on);
   reset();pending=[];pointers.clear();wideView();skipFilm();board.hidden=true;
-  if(!on&&hunt){say("Deployed • Hunt the Infected");sound("ready")}
+  el("huntFeed").hidden=true;
+  if(!on&&hunt){
+    const side=state.ps.find(p=>p.id===id)?.team;
+    say("Deployed • "+factions[side??0]+" • Friendly fire ON");sound("ready")
+  }
 }
 function galleryStatus(h:ArenaInfo){
   const i=h.queue.indexOf(id),wait=Math.ceil((h.waits[i]||0)/20);
-  const next=h.gaps.length?Math.ceil(Math.min(...h.gaps.map(g=>g[1]))/20):0;
+  const bots=state.ps.filter(p=>p.bot).length;
+  const eta=deployment(h.waits,h.gaps,bots,i);
+  const seconds=eta===null?null:Math.ceil(eta/20);
+  const mine=seconds!==null?"Deploy in ~"+seconds+"s":wait?"Cooldown "+wait+"s • Awaiting seat":"Awaiting seat";
+  const humans=state.ps.length-bots;
+  const line=el("matchline");
+  if(i>=0&&seconds!==null&&seconds>0&&seconds<=3&&line.dataset.cue!==String(seconds))sound("ready");
+  line.dataset.cue=String(seconds);
+  line.classList.toggle("imminent",seconds!==null&&seconds<=3);
   const left=Math.max(0,Math.ceil((7200-state.t)/20));
   el("league").textContent="MU  /  "+Math.floor(left/60)+"∶"+String(left%60).padStart(2,"0")+"     WARDENS  "+h.score[0]+"  –  "+h.score[1]+"  RAVAGERS";
-  el("matchline").textContent=(i<0?"Watching • "+h.queue.length+" queued":"Queue #"+(i+1))+
-    (wait?" • Ready in "+wait+"s":next?" • Seat in "+next+"s":" • "+state.ps.filter(p=>!p.bot).length+" playing")+
+  line.textContent=(i<0?"Watch • "+humans+" live + "+bots+" AI • "+h.queue.length+" queued":"#"+(i+1)+" in line • "+mine)+
     " • "+(state.mana?"Mana +8":state.titan?"Infected +5":"Rift +1");
   el("line").textContent=i<0?"Join queue":"Leave queue";
 }
