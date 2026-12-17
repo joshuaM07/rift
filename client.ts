@@ -3,7 +3,7 @@
 import {skies,field} from "./panorama.ts";
 import {portals,nodes,liftsByMap,sector as region,ringSize} from "./frontiers.ts";
 const scars:number[][]=[];
-const teams=(m:number)=>[5,7,8].includes(m);
+const teams=(m:number)=>[5,7,8,10].includes(m);
 const sides=(m:number)=>m===7?["Survivors","Infected"]:factions;
 
 import {kits,hidden} from "./arsenal.ts";
@@ -122,7 +122,10 @@ colors.forEach((c, i) => {
   el("palette").append(b);
   if (!i) b.click();
 });
-const modes = ["Classic Riot", "Total Mayhem", "Crown Chase", "Rift Rush", "Core Heist", "Core Siege","Gun Game","Infection","Capture the Flag","Last Pilot Standing"];
+let watchOnly=false,observing=false;
+type ArenaInfo={queue:number[],waits:number[],gaps:number[][],score:number[],round:number};
+let hunt:ArenaInfo|undefined;
+const modes = ["Classic Riot", "Total Mayhem", "Crown Chase", "Rift Rush", "Core Heist", "Core Siege","Gun Game","Infection","Capture the Flag","Last Pilot Standing","Island Hunt"];
 const board = el("board");
 el("record").textContent = record();
 let trail = career().trail;
@@ -205,7 +208,16 @@ el("create").onclick = async () => {
   }
 };
 el("join").onclick = () => join();
-el("queue").onclick=()=>{code.value="QUICKPLAY2";join()};
+const enterHunt=(watch:boolean)=>{
+  watchOnly=watch;code.value="MAURITIUS1";join();
+};
+el("queue").onclick=()=>enterHunt(false);
+el("watch").onclick=()=>enterHunt(true);
+el("classic").onclick=()=>{code.value="QUICKPLAY2";join()};
+el("standDown").onclick=()=>{prefs.close();send({type:"line",play:false})};
+el("line").onclick=()=>send({type:"line",play:!hunt?.queue.includes(id)});
+el("exitHunt").onclick=()=>location.assign("/");
+
 function send(m: any) {
   if (ws?.readyState === 1) ws.send(JSON.stringify({ ...m, version: 6 }));
 }
@@ -214,7 +226,7 @@ let attempts = 0;
 function join() {
   if (ws && ws.readyState < 2) return;
   const key = code.value.trim().toUpperCase();
-  if (!/^QUICKPLAY[1-5]$/.test(key) && !/^[A-F0-9]{10}$/.test(key)) return say("Enter a 10 character code");
+  if (key!=="MAURITIUS1"&&!/^QUICKPLAY[1-5]$/.test(key) && !/^[A-F0-9]{10}$/.test(key)) return say("Enter a 10 character code");
   (document.getElementById("roombots") as HTMLSelectElement).selectedIndex = 0;
   location.hash = key;
   token = sessionStorage.getItem("seat-" + key) || "";
@@ -247,7 +259,7 @@ function join() {
     if (socket !== ws) return;
     heard = performance.now();
     send({
-      type: "join",
+      type: "join",watch:watchOnly,
       compact: true, tracks:true, light:true,
       helm: choice("helm"), skinTrail: trail,
       tactical: true,
@@ -294,12 +306,14 @@ function join() {
       sessionStorage.removeItem("seat-" + key);
       state.phase = 0;
       me = undefined;
+      setGallery(false);hunt=undefined;el("standDown").hidden=true;
       menu.hidden = false;
       lock.hidden = true;
       ritual.hidden=prompt.hidden = true;
       el("home").hidden = false;
       el("room").hidden = true;
-      say(reason || "Connection failed");
+      if(status===4003&&key==="MAURITIUS1"){queueMicrotask(join);return}
+      say(status===4002&&key==="MAURITIUS1"?"Hunt full • Try Quick play or retry shortly":reason || "Connection failed");
     } else {
       say("Reconnecting to room…");
       const delay = Math.min(5000, 450 * 2 ** attempts++);
@@ -548,8 +562,16 @@ function receive(m: any) {
   canvas.dataset.arena = String(state.arena);
   canvas.dataset.mode=String(state.mode);
   canvas.dataset.rev = String(land.rev);
-  const p = state.ps.find((p) => p.id === id);
-  if (!p) return;
+  hunt=m.hunt;
+  const active=state.ps.find(p=>p.id===id);
+  if(hunt){
+    setGallery(!active);
+    if(observing)galleryStatus(hunt);
+    if(active&&m.full)say(factions[active.team]+" • Friendly fire ON • Team kill −3");
+  }
+  el("standDown").hidden=!hunt||!active;
+  const p=active||(observing?observer:undefined);
+  if(!p)return;
   environment(p.y,m.arena===1,m.phase===1 && !document.hidden);
   if (m.phase !== 1) reset();
   intensity(
@@ -560,7 +582,7 @@ function receive(m: any) {
   if (me && me.cd > 0 && !p.cd) sound("ready");
   if (me?.dead && !p.dead)
     fx.push({ x: p.x, y: p.y, t: performance.now(), kind: "warp" });
-  if (state.t === 3600 && previous.t < 3600) say("30 SECONDS LEFT");
+  if (!hunt&&state.t === 3600 && previous.t < 3600) say("30 SECONDS LEFT");
   if (local && !m.full) remember();
   if(!p.dead && me?.dead) skipFilm();
   if(m.phase===1 && el("killcam").checked && !el("still").checked) for(const pilot of m.ps) samplePose(pilot);
@@ -683,6 +705,10 @@ if (
   sessionStorage.getItem("seat-" + code.value)
 )
   queueMicrotask(join);
+else if(new URLSearchParams(location.search).get("mu")==="watch"){
+  sessionStorage.removeItem("seat-MAURITIUS1");
+  queueMicrotask(()=>enterHunt(true));
+}
 function action(key: number) {
   if (local) local.interact(id, key);
   else send({ type: "interact", key });
@@ -722,8 +748,9 @@ function updateAccess() {
   }
   const home = state.bases?.[me.team];
   if (home && me.gems && home.hp < integrity && state.t < 4200 &&
-      state.t - home.hit >= 60 && dist(me, home)<105 && land.visible(me,home)) {
+      dist(me, home)<105 && land.visible(me,home)) {
     prompt.hidden = prompt.disabled = false;
+    if(state.t-home.hit<60){prompt.disabled=true;prompt.textContent="Repair in "+Math.ceil((60-state.t+home.hit)/20)+"s";return}
     prompt.textContent = (touch ? "" : "F • ")+"Repair +"+Math.min(150,integrity-home.hp)+" HP  ◆ 1";
     return;
   }
@@ -1052,6 +1079,7 @@ function compass(w: number, h: number) {
   let nearest: Pilot | undefined, crown: Pilot | undefined;
   let best = Infinity;
   for(const [i,f] of (state.flags||[]).entries())dot(f,i?"#ff506c":"#42ffea",5);
+  if(hunt&&!state.mana&&!state.titan)dot(beacon(state.t,state.arena),"#ffda43",6);
   if(state.mode===9)dot({x:5760,y:2304},"#fff",4);
   if (state.mode === 3) dot(beacon(state.t, state.arena), "#ffe068", 5);
   for (const p of state.ps) {
@@ -1145,7 +1173,7 @@ function reset() {
 onblur = reset;
 onkeydown = (e) => {
   if(e.code==="Space" && (me?.dead || reviewing) && skipFilm()){e.preventDefault();return}
-  if (!menu.hidden || prefs.open) return;
+  if (observing||!menu.hidden || prefs.open) return;
   if (e.code === "Tab") {
     e.preventDefault();
     showScore();
@@ -1270,7 +1298,7 @@ canvas.onpointerup =
     release;
 canvas.onwheel = () => (input.e = true);
 setInterval(() => {
-  if (!me || state.phase !== 1 || document.hidden || (prefs.open && local))
+  if (observing||!me || state.phase !== 1 || document.hidden || (prefs.open && local))
     return;
   if (!touch) input.dive = keys.has("KeyS") || keys.has("ArrowDown");
   input.d = touch
@@ -2149,7 +2177,15 @@ function frame(t: number) {
     h / 1000,
     Math.min(w / 1160, h / 650) * [1.22, 1, 0.82][choice("zoom")],
   );
-  if((me.dead || reviewing) && el("killcam").checked && !el("still").checked){
+  if(observing){
+    scale=galleryScale();
+    if(w/scale>2050||h/scale>1280){
+      ctx.setTransform(rw/w,0,0,rh/h,0,0);overview(w,h,t);
+      fx=fx.filter(f=>t-f.t<760);
+      return;
+    }
+  }
+  if(!observing&&(me.dead || reviewing) && el("killcam").checked && !el("still").checked){
     ctx.setTransform(rw/w,0,0,rh/h,0,0);
     if(replay(ctx,t,w,h,reducedFX(),el("dim").checked,(x,y,z)=>{
       (state.arena>=2?skies[state.arena-2]:state.arena?orbit:backdrop)(ctx,x,y,w,h,t,reducedFX());
@@ -2209,6 +2245,7 @@ function frame(t: number) {
   );
   // Keep the pilot outside the top HUD even at maximum thrust.
   cy = Math.min(cy, pose.y + (h / 2 - Math.min(166, h * 0.4)) / scale);
+  if(observing){cx=viewX;cy=viewY}
   ctx.setTransform(rw/w,0,0,rh/h,0,0);
   (state.arena>=2?skies[state.arena-2]:state.arena ? orbit : backdrop)(
     ctx,
@@ -2306,6 +2343,11 @@ function frame(t: number) {
       state.t,
     );
   landmarks(t);
+  if(hunt&&!state.titan&&!state.mana){
+    const b=beacon(state.t,state.arena);
+    ring(b.x,b.y,190,"#ffda4822",1,true);ring(b.x,b.y,190,"#ffd84a");
+    label("HOLD THE RIFT",b.x,b.y,16);
+  }
   for(const [x,y,r] of scars)if(Math.abs(x-cx)<w/scale&&Math.abs(y-cy)<h/scale){
     ctx.fillStyle="#2111227a";ctx.beginPath();ctx.ellipse(x,y,r,r*.54,x,0,7);ctx.fill();
   }
@@ -2670,6 +2712,7 @@ function frame(t: number) {
     box(0, 0, w, h, "#fff1b7");
     ctx.globalAlpha = 1;
   }
+  if(observing)return;
   const opaque = "#0b102aed",
     cyan = "#69f7ff";
   box(11, 11, 196, 81, opaque, 13);
@@ -2689,21 +2732,21 @@ function frame(t: number) {
   box(47, 71, 1.49 * me.fuel, 7, cyan);
   for (let i = 1; i < 5; i++) box(47 + 29.8 * i, 53, 2, 8, opaque, 0);
   const overtime = state.mode===5 && state.t>=4200;
-  const seconds = Math.max(0, Math.ceil(((overtime ? 4800 : 4200) - state.t) / 20));
+  const seconds = Math.max(0, Math.ceil(((hunt?7200:overtime ? 4800 : 4200) - state.t) / 20));
   const order = ranked(state.ps);
   box(w / 2 - 77, 12, 154, 49, opaque, 12);
   label(
-    Math.floor(seconds / 60) +
+    (hunt?"W "+hunt.score[0]+" – "+hunt.score[1]+" R    ":"")+Math.floor(seconds / 60) +
       ":" +
       String(seconds % 60).padStart(2, "0") +
-      "   •   " +
-      (state.mode===6?me.k+" / 6":state.mode===7?sides(7)[me.team]:state.mode===8?factions[me.team]+" "+state.flags[me.team].score+"–"+state.flags[1-me.team].score:state.mode===9?state.ps.filter(p=>p.online&&!p.dead).length+" alive":state.mode===5 ? factions[me.team] : points(me) + " / 15"),
+      (hunt?"":"   •   ") +
+      (hunt?"":state.mode===6?me.k+" / 6":state.mode===7?sides(7)[me.team]:state.mode===8?factions[me.team]+" "+state.flags[me.team].score+"–"+state.flags[1-me.team].score:state.mode===9?state.ps.filter(p=>p.online&&!p.dead).length+" alive":state.mode===5 ? factions[me.team] : points(me) + " / 15"),
     w / 2,
     32,
     15,
   );
   label(
-    "#" +
+    hunt?factions[me.team]+" • "+state.ps.filter(p=>p.team===me!.team).length+"v"+state.ps.filter(p=>p.team!==me!.team).length:"#"+
       (order.findIndex((o) => o.id === id) + 1) +
       "    " +
       (overtime ? "SUDDEN DEATH" : modes[state.mode].toUpperCase()),
@@ -2711,6 +2754,14 @@ function frame(t: number) {
     49,
     10,
   );
+  if(hunt){
+    const b=beacon(state.t,state.arena);
+    const goal=state.mana?"CAPTURE MANA +8":state.titan?"HUNT INFECTED +5":"HOLD RIFT +1";
+    const gap=hunt.gaps.filter(([side])=>side===me!.team).sort((a,b)=>a[1]-b[1])[0];
+    box(w/2-82,63,164,22,opaque,7);
+    label(goal+(gap?" • "+Math.ceil(gap[1]/20)+"s":""),w/2,78,11);
+    if(!state.mana&&!state.titan)objectiveArrow(w,h,b,"#ffd846");
+  }
   if(state.mode===9&&!me.dead&&Math.hypot(me.x-5760,me.y-2304)>ringSize(state.t)-360)
     label((me.x>5760?"◀ ":"▶ ")+"SAFE ZONE "+(me.y>2304?"↑":"↓"),w/2,98,15);
   if(state.mode===8){
@@ -2871,3 +2922,94 @@ function frame(t: number) {
   }
 }
 requestAnimationFrame(frame);
+
+// Public hunt camera. At continent scale draw the terrain mask instead of loading every tile.
+const observer={...player(-1,"Observer",0,0),dead:1,x:W/2,y:H/2};
+const gallery=el("gallery"),pointers=new Map<number,{x:number,y:number}>();
+let viewX=W/2,viewY=H/2,magnification=1,following=false;
+function wideView(){viewX=W/2;viewY=H/2;magnification=1;following=false}
+function setGallery(on:boolean){
+  if(on===observing)return;
+  observing=on;gallery.hidden=!on;document.body.classList.toggle("spectating",on);
+  reset();pending=[];pointers.clear();wideView();skipFilm();board.hidden=true;
+  if(!on&&hunt){say("Deployed • Hunt the Infected");sound("ready")}
+}
+function galleryStatus(h:ArenaInfo){
+  const i=h.queue.indexOf(id),wait=Math.ceil((h.waits[i]||0)/20);
+  const next=h.gaps.length?Math.ceil(Math.min(...h.gaps.map(g=>g[1]))/20):0;
+  const left=Math.max(0,Math.ceil((7200-state.t)/20));
+  el("league").textContent="MU  /  "+Math.floor(left/60)+"∶"+String(left%60).padStart(2,"0")+"     WARDENS  "+h.score[0]+"  –  "+h.score[1]+"  RAVAGERS";
+  el("matchline").textContent=(i<0?"Watching • "+h.queue.length+" queued":"Queue #"+(i+1))+
+    (wait?" • Ready in "+wait+"s":next?" • Seat in "+next+"s":" • "+state.ps.filter(p=>!p.bot).length+" playing")+
+    " • "+(state.mana?"Mana +8":state.titan?"Infected +5":"Rift +1");
+  el("line").textContent=i<0?"Join queue":"Leave queue";
+}
+function galleryScale(){
+  const z=Math.min((innerWidth-18)/W,Math.max(80,innerHeight-126)/H)*magnification;
+  if(following){
+    const focus=state.mana||state.titan||state.ps[0];
+    if(focus){viewX=focus.x;viewY=focus.y}
+  }
+  const limit=(v:number,l:number,r:number)=>r>=l/2?l/2:Math.max(r,Math.min(l-r,v));
+  viewX=limit(viewX,W,innerWidth/(2*z));viewY=limit(viewY,H,innerHeight/(2*z));
+  return z;
+}
+function zoomView(f:number,x=innerWidth/2,y=innerHeight/2){
+  const old=galleryScale();
+  magnification=Math.min(38,Math.max(1,magnification*f));
+  const delta=1/old-1/galleryScale();
+  viewX+=(x-innerWidth/2)*delta;viewY+=(y-innerHeight/2)*delta;
+}
+el("plus").onclick=()=>zoomView(1.7);
+el("minus").onclick=()=>zoomView(1/1.7);
+el("wide").onclick=wideView;
+el("follow").onclick=()=>{following=true;magnification=16};
+gallery.onwheel=e=>{e.preventDefault();zoomView(e.deltaY<0?1.25:.8,e.clientX,e.clientY)};
+gallery.onpointerdown=e=>{
+  if((e.target as HTMLElement).closest("button"))return;
+  following=false;gallery.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+};
+gallery.onpointermove=e=>{
+  const old=pointers.get(e.pointerId);if(!old)return;
+  const point={x:e.clientX,y:e.clientY};
+  const other=[...pointers.values()].find(p=>p!==old);
+  if(other)zoomView(dist(other,point)/Math.max(1,dist(other,old)),(point.x+other.x)/2,(point.y+other.y)/2);
+  else{const z=galleryScale();viewX-=(point.x-old.x)/z;viewY-=(point.y-old.y)/z}
+  pointers.set(e.pointerId,point);
+};
+gallery.onpointerup=gallery.onpointercancel=gallery.onlostpointercapture=e=>{pointers.delete(e.pointerId)};
+function overview(w:number,h:number,t:number){
+  const x=(u:number)=>w/2+(u-viewX)*scale,y=(v:number)=>h/2+(v-viewY)*scale;
+  const sky=ctx.createLinearGradient(0,0,0,h);sky.addColorStop(0,"#142953");sky.addColorStop(1,"#080a25");
+  ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
+  ctx.save();
+  const flare=ctx.createRadialGradient(w*.5,h*.45,5,w*.5,h*.45,w*.5);
+  flare.addColorStop(0,"#45509766");flare.addColorStop(1,"#19163500");
+  ctx.fillStyle=flare;ctx.fillRect(0,0,w,h);
+  ctx.strokeStyle="#67e6ff88";ctx.strokeRect(x(0),y(0),W*scale,H*scale);
+  for(const [i,n] of hunt!.score.entries()){
+    const count=state.ps.filter(p=>p.team===i).length;
+    for(let j=0;j<4;j++){ctx.fillStyle=j<count?banners[i]:"#3b4361";ctx.fillRect(i?w-30-j*20:14+j*20,61,16,5)}
+  }
+  ctx.globalAlpha=.62;minimap(ctx,x(0),y(0),W*scale);ctx.restore();
+  ctx.strokeStyle="#71bbed32";ctx.lineWidth=1;
+  for(let i=0;i<=W;i+=576)ctx.strokeRect(x(i),y(0),576*scale,H*scale);
+  for(const gate of state.arena>=2?portals[state.arena]:state.arena?doors:gates)ring(x(gate.x),y(gate.y),4,"#b182fd",1.5);
+  for(const s of state.shots)ring(x(s.x),y(s.y),2,"#ffec92",1,true);
+  for(const f of fx)if(f.kind==="boom"&&t-f.t<550)ring(x(f.x),y(f.y),Math.max(1,(t-f.t)*scale*.5),"#ff9555");
+  fx=fx.filter(f=>t-f.t<760);
+  const obj=state.mana||state.titan||beacon(state.t,state.arena);
+  const col=state.mana?"#ee7bff":state.titan?"#ff9342":"#ffe361";
+  const wash=ctx.createRadialGradient(x(obj.x),y(obj.y),2,x(obj.x),y(obj.y),60);
+  wash.addColorStop(0,col+"91");wash.addColorStop(1,col+"00");
+  ctx.fillStyle=wash;ctx.fillRect(x(obj.x)-60,y(obj.y)-60,120,120);
+  ring(x(obj.x),y(obj.y),14+3*Math.sin(t/160),col,3);
+  label(state.mana?"MANA":state.titan?"INFECTED":"RIFT",x(obj.x),y(obj.y)-23,12);
+  for(const p of state.ps){
+    const u=x(p.x),v=y(p.y);
+    ring(u,v,8,"#0b122b",1,true);ring(u,v,6,banners[p.team],1,true);
+    ctx.fillStyle=banners[p.team];ctx.fillRect(u-14,v+10,28*p.h/100,3);
+    if(!p.bot||magnification>1.5)label(p.name,u,v-12,11);
+  }
+}

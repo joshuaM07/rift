@@ -63,6 +63,7 @@ export function relic(g:Game,p:Pilot){
 }
 export function atAltar(g:Pick<Game,"gates">,p:Pilot){return p.gems>=3&&g.gates.some(o=>d(o,p)<74)}
 function ascend(g:Game,p:Pilot){
+ if(g.mode===10)g.huntScore[p.team]+=8;
  g.mana=null;p.asc=g.t+600;p.h=175;p.nap=0;p.cd=0;grow(g,p,120);
  g.events.push(["soul",p.x,p.y,0,p.name+" ASCENDED • 30s"],["boom",p.x,p.y,215]);
  for(const q of g.ps)if(hostile(p,q)&&d(p,q)<215&&g.l.visible(p,q))g.hurt(q,p.id,35,(q.x-p.x)*.18,-16,{kind:"blast",x:p.x,y:p.y});

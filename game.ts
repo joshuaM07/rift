@@ -263,6 +263,7 @@ export function move(p: Pilot, i: Input, l: Land,t=0,unlimited=false,living=fals
 }
 type Field = Point & { g: number; id: number; left: number };
 export class Game {
+  huntScore=[0,0];
   arena = 0;
   grace=new Map<number,number>();
   private lastStrike=new Map<number,number>();
@@ -365,8 +366,9 @@ export class Game {
     }
     if(p.ritual||this.mana?.owner===id)return;
     if (key === 0 && home && p.gems && home.hp < integrity && home.hp > 0 &&
-        this.t < 4200 && this.t - home.hit >= 60 && dist(p,home) < 105 &&
+        this.t < 4200 && dist(p,home) < 105 &&
         this.l.visible(p,home) && !this.vaults.some(v=>v.owner===p.id)) {
+      if(this.t-home.hit<60)return;
       const amount = Math.min(integrity-home.hp,150);
       p.gems--;
       p.restored += amount;
@@ -470,7 +472,7 @@ export class Game {
   orders = new Map<number, Point & { until:number; by:string }>();
   rally(id:number,x:number,y:number) {
     const p = this.ps.find(o=>o.id===id);
-    if (!p?.online || p.team < 0 || ![5,7,8].includes(this.mode) || this.phase !== 1 ||
+    if (!p?.online || p.team < 0 || ![5,7,8,10].includes(this.mode) || this.phase !== 1 ||
         !Number.isFinite(x) || !Number.isFinite(y) || x<0 || x>W || y<0 || y>H)
       return;
     const old = this.orders.get(p.team);
@@ -581,6 +583,10 @@ export class Game {
     }
     // Prefer a flank about three seconds out, with a steep penalty for spawn camping.
     const score = (b: Point) => {
+      if(this.mode===10){
+        const target=this.mana||this.titan||beacon(this.t,this.arena);
+        return -Math.abs(dist(b,target)-620)-(live.some(o=>o.team!==p.team&&dist(o,b)<400)?5000:0);
+      }
       if (this.mode === 3) {
         const d = dist(b, beacon(this.t, this.arena));
         return (
@@ -693,7 +699,10 @@ export class Game {
     if (p.safe || p.dead) return;
     if(hit?.kind==="head") h*=1.25;
     const attacker = this.ps.find((o) => o.id === id);
-    if (attacker && attacker !== p && p.team >= 0 && attacker.team === p.team) return;
+    if (attacker && attacker !== p && p.team >= 0 && attacker.team === p.team) {
+      if(this.mode!==10)return;
+      h*=.35;v*=.35;w*=.35;
+    }
     if(this.living){
       if(p.pet===3&&p.nap<=this.t&&h<500){h*=.86;grow(this,p,3)}
       if(p.morph>this.t&&p.form===3)h*=.62;
@@ -735,11 +744,18 @@ export class Game {
       ...(hit?.kind==="head"?["head"]:[]),
     ]);
     if (p.h <= 0) {
-      const killer = this.ps.find(
+      let killer = this.ps.find(
         (o) =>
           o.id ===
           (id === p.id || id < 0 ? (this.t < p.until ? p.last : -1) : id),
       );
+      if(this.mode===10&&killer&&killer!==p){
+        if(killer.team===p.team){
+          this.huntScore[p.team]-=3;
+          this.events.push(["soul",p.x,p.y,0,"Team kill • −3 for "+factions[p.team]]);
+          killer=undefined;
+        }else this.huntScore[killer.team]++;
+      }
       p.asc=p.dragon=p.morph=p.fusion=p.burn=p.ritual=0;
       p.deaths++;if(this.mode===7)p.team=1;
       p.streak = 0;
@@ -889,7 +905,7 @@ export class Game {
         continue;
       }
       const i: Input =
-        this.brains.get(p.id)?.decide(this, p, this.difficulty) ||
+        this.brains.get(p.id)?.decide(this,p,this.mode===10?[0,0,1,1,1,1,2,2][p.c]:this.difficulty) ||
         this.inputs.get(p.id) ||
         idle;
       p.ack = i.n;
@@ -969,7 +985,7 @@ export class Game {
             }
             const target = this.ps.find(
               (o) =>
-                o !== p && (p.team < 0 || o.team !== p.team) &&
+                o !== p && (this.mode===10 || p.team < 0 || o.team !== p.team) &&
                 o.online &&
                 !o.dead &&
                 Math.hypot(o.x - x, o.y - y) < 21,

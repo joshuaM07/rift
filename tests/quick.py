@@ -9,7 +9,7 @@ with sync_playwright() as pw:
         p.on("pageerror",lambda e:errors.append(str(e)))
         p.goto("http://127.0.0.1:8787/")
         p.screenshot(path="/tmp/mobile25.png")
-        p.click("#queue")
+        p.click("#classic")
         if p==a:
             p.wait_for_selector("#heading")
             assert p.locator('#start').is_hidden()

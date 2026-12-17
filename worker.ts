@@ -2,6 +2,7 @@
 
 
 
+import {Hunt} from "./hunt.ts";
 import { Encoder } from "./wire.ts";
 declare const files: Record<string, [string, string]>;
 import { Game, idle, player } from "./game.ts";
@@ -37,7 +38,7 @@ export default {
         crypto.randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase(),
       );
     if (
-      (!/^[/]r[/]QUICKPLAY[1-5]$/.test(url.pathname) && !/^\/r\/[A-F0-9]{10}$/.test(url.pathname)) ||
+      (url.pathname!=="/r/MAURITIUS1" && !/^[/]r[/]QUICKPLAY[1-5]$/.test(url.pathname) && !/^\/r\/[A-F0-9]{10}$/.test(url.pathname)) ||
       req.headers.get("Upgrade") !== "websocket"
     )
       return new Response(null, { status: 404 });
@@ -46,6 +47,12 @@ export default {
 };
 export class Room {
   game = new Game();
+  hunt?:Hunt;
+  viewers=new WeakSet<WebSocket>();
+  broadcast=new Encoder(true,true);
+  galleryTick=-10;
+  galleryOps=0;
+  galleryEvents:any[][]=[];
   tactical = new WeakSet<WebSocket>();
   compact = new WeakSet<WebSocket>();
   encoder = new Encoder();
@@ -72,6 +79,7 @@ export class Room {
     this.run();
   }
   fetch(req:Request) {
+    if(new URL(req.url).pathname==="/r/MAURITIUS1")this.hunt??=new Hunt(this.game);
     this.publicRoom=new URL(req.url).pathname.startsWith("/r/QUICKPLAY");
     this.rotation=req.url.includes("QUICKPLAY1")?2:5;
     const [client, ws] = Object.values(new WebSocketPair()) as any[];
@@ -116,7 +124,8 @@ export class Room {
         else if(m.tracks===true) this.tracks.add(ws);
         else if (m.compact === true) this.compact.add(ws);
         const old = this.tokens.get(m.token);
-        if (!old && g.ps.length >= 15) return ws.close(4002, "Room full");
+        if(this.hunt&&!old&&m.watch===true&&this.peers.size-this.game.ps.filter(p=>!p.bot).length>=16)return ws.close(4002,"Spectator stands full");
+        if ((!old&&!this.hunt&&g.ps.length>=15)||(this.hunt&&this.peers.size>=24&&!this.peers.has(old!))) return ws.close(4002, "Room full");
         if (!old && m.token) return ws.close(4003, "Room expired • rejoin");
         const token = old ? m.token : crypto.randomUUID();
         id = old || this.next++;
@@ -128,7 +137,8 @@ export class Room {
         this.peers.set(id, ws);
         prior?.close(4004, "Connected elsewhere");
         g.grace.delete(id);
-        if (old) g.ps.find((p) => p.id === id)!.online = true;
+        if(old&&this.hunt)this.hunt.reconnect(id);
+        else if (old) g.ps.find((p) => p.id === id)!.online = true;
         else {
           const p = player(id, m.name.trim().slice(0, 14), m.c, m.power);
           if(Number.isInteger(m.mutation)&&m.mutation>=0&&m.mutation<5)p.choice=m.mutation;
@@ -136,8 +146,8 @@ export class Room {
           if([1,2,3,4,5].includes(m.kit))p.kit=m.kit;
           if ([1,2,3].includes(m.helm)) p.helm=m.helm;
           if ([1,2,3,4,5].includes(m.skinTrail)) p.skinTrail=m.skinTrail;
-          g.ps.push(p);
-          g.spawn(p);
+          if(this.hunt)this.hunt.enter(p,m.watch===true);
+          else{g.ps.push(p);g.spawn(p)}
         }
         if (!this.peers.has(g.host)) g.host = id;
         ws.send(JSON.stringify({ id, token }));
@@ -151,6 +161,16 @@ export class Room {
       if (m.type === "probe" && Number.isFinite(m.stamp)) {
         this.write(ws, JSON.stringify({pong:m.stamp}));
         return;
+      }
+      if(this.hunt){
+        if(m.type==="line"){
+          if(m.play===true&&now-synced<350)return;
+          synced=now;
+          if(m.play===true)this.hunt.enqueue(id);
+          else if(m.play===false)this.hunt.leave(id);
+          return;
+        }
+        if(m.type!=="sync"&&(!this.hunt.active(id)||!["input","rally","interact"].includes(m.type)))return;
       }
       if (m.type === "rally") {
         const order = g.rally(id,m.x,m.y);
@@ -189,6 +209,7 @@ export class Room {
           [m.j, m.f, m.e, m.q].some((b) => typeof b !== "boolean")
         )
           return;
+        if(this.hunt&&(m.j||m.f||m.q||m.e||m.d||m.dive||m.dash||m.melee||m.useKit))this.hunt.activity(id);
         g.inputs.set(id, {
           n: m.n,
           d: m.d,
@@ -205,7 +226,7 @@ export class Room {
         seen = Date.now();
       }
     });
-    const expire = setTimeout(() => ws.close(4005, "Room time limit"), 3600000);
+    const expire = this.hunt?0:setTimeout(() => ws.close(4005, "Room time limit"), 3600000);
     const stale = setInterval(() => {
       if (this.peers.get(id) === ws && Date.now() - seen > 450) g.inputs.delete(id);
     }, 250);
@@ -216,6 +237,18 @@ export class Room {
       if (this.peers.get(id) !== ws) return;
       this.peers.delete(id);
       g.inputs.delete(id);
+      if(this.hunt){
+        this.hunt.disconnect(id);
+        if(!this.peers.size){clearTimeout(this.timer);this.timer=0}
+        this.leases.set(id,setTimeout(()=>{
+          this.leases.delete(id);
+          if(this.peers.has(id))return;
+          this.hunt?.forget(id);
+          for(const [k,v] of this.tokens)if(v===id)this.tokens.delete(k);
+          if(!this.peers.size&&!this.leases.size){this.hunt=undefined;this.game=new Game();this.last=0}
+        },25000));
+        return;
+      }
       g.ps.find((p) => p.id === id)!.online = false;
       g.grace.set(id,g.t+240);
       if (id === g.host) g.host = this.peers.keys().next().value || 0;
@@ -259,7 +292,8 @@ export class Room {
     this.encoder.base = {};
     this.tracked.base = {};
     this.lean.base = {};
-    this.write(w, JSON.stringify({ ...this.game.state(), full: this.game.edits }));
+    this.broadcast.base={};
+    this.write(w, JSON.stringify({ ...this.game.state(),hunt:this.hunt?.info(), full: this.game.edits }));
   }
   write(w: WebSocket, data: string) {
     if (w.readyState !== 1) return;
@@ -272,12 +306,37 @@ export class Room {
   send() {
     const g = this.game;
     const frame = {
-      ...g.state(),
+      ...g.state(),hunt:this.hunt?.info(),
       events: g.events,
       ops: g.edits.slice(this.last),
     };
     this.last = g.edits.length;
     g.events = [];
+    if(this.hunt){
+      // Keep two independent delta baselines. Reset both before anyone switches streams.
+      let changed=false,watchers=0;
+      for(const [id,w] of this.peers){
+        const watch=!this.hunt.active(id);
+        if(watch)watchers++;
+        if(watch!==this.viewers.has(w)){
+          changed=true;
+          if(watch)this.viewers.add(w);else this.viewers.delete(w);
+        }
+      }
+      if(changed){this.lean.base={};this.broadcast.base={}}
+      this.galleryEvents.push(...frame.events);
+      const publish=changed||this.galleryTick+4<=g.t||this.galleryTick>g.t;
+      let active:string|undefined,summary:string|undefined;
+      for(const w of this.peers.values()){
+        if(this.viewers.has(w)){
+          if(publish)this.write(w,summary??=this.broadcast.encode({...frame,events:this.galleryEvents,ops:g.edits.slice(this.galleryOps)}));
+        }else this.write(w,active??=this.lean.encode(changed?{...frame,ops:g.edits.slice(Math.min(this.galleryOps,this.last-frame.ops.length))}:frame));
+      }
+      if(publish||!watchers){
+        this.galleryTick=g.t;this.galleryOps=g.edits.length;this.galleryEvents=[];
+      }
+      return;
+    }
     let lean:string|undefined;
     let full: string | undefined, compact: string | undefined, tracked: string | undefined;
     for (const w of this.peers.values()) {
@@ -295,7 +354,12 @@ export class Room {
       due = Math.max(now - 100, due);
       const before = this.game.t;
       while (now >= due && this.game.phase === 1) {
-        this.game.step();
+        if(this.hunt){
+          if(this.hunt.step()){
+            this.last=this.galleryOps=0;this.galleryTick=-10;this.galleryEvents=[];
+            for(const peer of this.peers.values())this.sync(peer);
+          }
+        }else this.game.step();
         due += 50;
       }
       // Publish once per tick. Coalesce catch-up work after a delayed timer.

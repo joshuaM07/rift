@@ -44,6 +44,10 @@ export function woundTitan(g:Game,id:number,amount:number) {
     o.cd = 0;
   }
   if(b.corrupted){
+    if(g.mode===10){
+      g.huntScore[p.team]+=5;g.nextTitan=g.t+720;
+      g.events.push(["soul",b.x,b.y,0,p.name+" slew the Infected • +5"]);
+    }
     g.mana={x:b.x,y:b.y,owner:0,since:g.t,expires:g.t+560};
     g.events.push(["soul",b.x,b.y,0,"RESIDUAL MANA • Stand inside for 4s"],["boom",b.x,b.y,180]);
     g.titan=null;return;
@@ -69,9 +73,9 @@ export function chaosStep(g:Game) {
       if(g.storm===3 && g.t%10===0) p.h=Math.min(Math.max(p.h,100),p.h+3);
     }
   }
-  const corrupt=g.living&&[5,7,8].includes(g.mode);
+  const corrupt=g.living&&[5,7,8,10].includes(g.mode);
   if(!(g.chaos & 1)&&!corrupt)return;
-  if(g.t>=g.nextTitan && !g.titan){
+  if(g.t>=g.nextTitan && !g.titan&&!g.mana){
     g.titan=spawnTitan(g);
     g.nextTitan=g.t+(g.titan?1800:60);
     if(g.titan) {

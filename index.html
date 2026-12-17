@@ -704,7 +704,7 @@
     </div>
     <small>EXPOSED WHILE DECODING</small>
   </aside>
-  <main id="deck"><button id="release" data-build="30" aria-label="Version and updates">v30 · Updates</button><button id="upgrade" hidden>Update ready • Restart</button>
+  <main id="deck"><button id="release" data-build="31" aria-label="Version and updates">v31 · Updates</button><button id="upgrade" hidden>Update ready • Restart</button>
     <aside id="hero">
       <h1>RIFT <b>RIOT</b></h1>
       <img src="/hero.webp" alt="Jetpack pilot" /><small
@@ -720,7 +720,7 @@
           <option>Cloak</option><option>Gravity flip</option><option>Decoy</option><option>Time field</option></select>
           <select id="helm" aria-label="Helmet"><option>Class helm</option><option>Halo</option><option>Oni</option><option>Star crown</option></select></div>
         <div><select id="pet" aria-label="Rift companion"><option>Pyrofang</option><option>Voltik</option><option>Wraith</option><option>Bulwark</option><option>Leech</option><option>Fenrir</option><option>Voidling</option><option>Frostbite</option></select><select id="gadget" aria-label="Gadget"><option>Grappling hook</option><option>Flamethrower</option><option>Sticky bomb</option><option>Ricochet rifle</option><option>Lightning cannon</option><option>Orbital strike</option></select></div>
-        <button id="queue"><svg viewBox="0 0 20 20"><path d="M3 1L19 10L3 19Z"/></svg>Quick Play<span>Online • 2–15</span></button>
+        <div id="publicPlay"><button id="queue"><svg viewBox="0 0 20 20"><path d="M3 1L19 10L3 19Z"/></svg>Hunt 4v4<span>MU • LIVE</span></button><button id="watch">Watch</button></div>
         <div id="playnet"><button id="create">Host room</button><input id="code" maxlength="10" aria-label="Room code" placeholder="Room code"><button id="join" class="alt">Join</button></div>
         <small id="botlabel" class="capline">Solo match<span>vs bots</span></small>
         <div id="arenaopts">
@@ -753,7 +753,7 @@
           </select>
         </div>
         <div id="launch"><select id="chaos" aria-label="Match events"><option>Standard</option><option>Boss only</option><option>Storms only</option><option>Boss + storms</option></select><button id="solo">Play vs bots</button></div>
-        <button id="record"></button>
+        <div id="extras"><button id="record"></button><button id="classic">Quick play</button></div>
       </article>
       <article id="room" hidden>
         <p id="heading"></p>
@@ -790,6 +790,10 @@
       </article>
     </section>
   </main>
+  <aside hidden id="gallery">
+    <header><strong id="league"></strong><span id="matchline"></span></header>
+    <footer><button id="minus">−</button><button id="wide">Map</button><button id="plus">+</button><button id="follow">Follow</button><button id="line">Join queue</button><button id="exitHunt">Exit</button></footer>
+  </aside>
   <aside id="pads">
     <i>POWER</i><i>SWAP</i><i>DASH</i><i>GEAR</i><i>MELEE</i>
   </aside>
@@ -801,6 +805,8 @@
       <span role="status" id="freshness"></span>
       <div><button id="checkBuild">Check for updates</button><button id="reloadBuild">Reload game</button></div>
     </div>
+    <button id="standDown" hidden>Leave battle &amp; watch</button>
+    <details id="huntHelp"><summary>Mauritius • Public hunt rules</summary><p>Wardens vs Ravagers. Kill the Infected for 5 points. Absorb its crystal for 8. Between hunts, hold the moving beacon uncontested for 1 point every 4 seconds. Rival KO +1. Team kill −3. Friendly fire deals 35% damage.</p><p>Each death costs your side a seat for 15 seconds. You rejoin the back of the queue. Humans replace bots first. Idle pilots move to Watch after 45 seconds. Every six minutes a fresh map loads and scores reset.</p></details>
     <details id="guide"><summary>Companions &amp; corruption</summary>
     <p>Left thumb moves. Drag up to fly or down to dive. Hold the right side to fire and drag to aim. Tap the map to mark a destination.</p>
     <p>Companions grow through combat and survival. Pyrofang burns, Voltik chains lightning, Wraith ambushes from behind, Bulwark absorbs damage, Leech heals, Fenrir hunts wounded pilots, Voidling pulls and Frostbite slows.</p>

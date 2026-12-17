@@ -139,3 +139,14 @@ Choose a companion beside the gadget selector. Hold and drag anywhere on the lef
 - A player who kills you three times becomes a nemesis. Revenge grants bonus score, pet growth and up to two gems. Completing the personal objective under the pet meter earns Starfall.
 
 Run npm test, npm run build, then Wrangler locally. With CHROME set to Chromium, python tests/thumbs.py checks real outgoing touch commands, crossed fingers, release, pet choice and the first Corrupted spawn. The test creates its own temporary private room.
+
+### v31 • Mauritius Island Hunt
+
+Hunt 4v4 joins a single public room. Watch opens its live map without joining the queue. A shareable spectator entry is /?mu=watch. Quick play, solo and private rooms remain separate.
+
+- Eight slots split evenly between Wardens and Ravagers. Human arrivals replace mixed-skill bots, preferring the side with fewer humans and breaking ties randomly.
+- Death puts the pilot at the end of the queue and blocks the team's slot for 300 simulation ticks. A disconnected pilot gets eight seconds to reclaim their seat before removal. The idle cutoff is 45 seconds.
+- Rival KO +1, friendly KO −3, Infected kill +5, mana absorption +8. Hold the moving rift uncontested between hunts to score every four seconds. Friendly weapon damage is 35%. Pets and bots still choose enemy targets.
+- Six-minute chapters rotate arenas without disconnecting spectators or clearing the queue. The Worker pauses when everyone leaves and releases the room after the reconnect window. No persistent server runs while empty.
+- Cap of 24 simultaneous connections, with up to 16 non-playing places. The combat stream targets 20 Hz and the spectator stream targets 5 Hz. Stream changes reset delta baselines.
+- Run node tests/public.mjs against a fresh local Wrangler instance on port 8787 for the 24-client test. Use a separate fresh instance for python tests/hunt.py with CHROME set to Chromium.

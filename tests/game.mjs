@@ -1033,3 +1033,65 @@ test("Survival alone cannot max a companion and nested terrain ops replay",()=>{
  const l=new Land(g.arena);for(const op of g.edits)l.apply(op);
  assert.equal(Buffer.compare(l.cells,g.l.cells),0);
 });
+
+import {Hunt,roundTicks} from "../hunt.ts";
+const joinHunt=(room,id,watch=false)=>room.enter(player(id,"Pilot"+id,id%8,id%5),watch);
+test("Hunt starts solo with 4v4 and puts real players before bots",()=>{
+ const g=new Game(),h=new Hunt(g);
+ joinHunt(h,1);joinHunt(h,2,true);
+ assert.equal(g.ps.filter(p=>p.bot).length,7);
+ assert.equal(g.ps.filter(p=>p.team===1).length,4);
+ assert.ok(!h.active(2)&&!h.queue.length);
+ h.enqueue(2);assert.equal(g.ps.filter(p=>p.bot).length,6);
+ assert.equal(new Set(g.ps.filter(p=>!p.bot).map(p=>p.team)).size,2);
+});
+test("Human FIFO replaces the dead only after 300 ticks, with no bot shortcuts",()=>{
+ const g=new Game(),h=new Hunt(g);
+ for(let i=1;i<=10;i++)joinHunt(h,i);
+ assert.deepEqual(h.queue,[9,10]);const victim=g.ps[0],team=victim.team;
+ victim.safe=0;g.hurt(victim,-1,999,0,0);h.step();
+ assert.equal(g.ps.length,7);assert.deepEqual(h.queue,[9,10,victim.id]);
+ for(const p of g.ps)p.safe=999;
+ for(let i=0;i<299;i++)h.step();
+ assert.equal(g.ps.length,7);h.step();
+ assert.equal(g.ps.length,8);assert.equal(g.ps.find(p=>p.id===9).team,team);
+ assert.deepEqual(h.queue,[10,victim.id]);
+});
+test("Hunt friendly fire penalizes kills, rival kills score and boss pays",()=>{
+ const g=new Game(),h=new Hunt(g);
+ const [a,b,c]=g.ps;b.safe=c.safe=0;
+ g.hurt(c,a.id,20,0,0);assert.equal(c.h,93);
+ g.hurt(c,a.id,999,0,0);assert.equal(g.huntScore[a.team],-3);assert.equal(a.k,0);
+ g.hurt(b,a.id,999,0,0);assert.equal(g.huntScore[a.team],-2);
+ g.titan={corrupted:true,x:a.x,y:a.y,hp:1,max:1,hit:0,marks:[],next:0};
+ woundTitan(g,a.id,100);assert.equal(g.huntScore[a.team],3);
+ soulStep(g);g.t+=80;soulStep(g);assert.equal(g.huntScore[a.team],11);
+});
+test("Hunt keeps live seats, queue and outstanding penalties across maps",()=>{
+ const g=new Game(),h=new Hunt(g);for(let i=1;i<=9;i++)joinHunt(h,i);
+ const a=g.arena;h.leave(2);g.t=roundTicks-1;g.huntScore=[1,8];
+ assert.equal(h.step(),true);assert.equal(g.arena,(a+1)%5);
+ assert.deepEqual(h.queue,[9]);assert.equal(g.ps.length,7);assert.equal(g.phase,1);
+ assert.deepEqual(g.huntScore,[0,0]);assert.equal(h.info().gaps[0][1],299);
+});
+test("Hunt reconnect preserves a seat, watch-only never auto deploys",()=>{
+ const g=new Game(),h=new Hunt(g);joinHunt(h,1);joinHunt(h,2,true);
+ h.disconnect(1);h.step();h.reconnect(1);assert.ok(h.active(1));
+ h.disconnect(1);h.clock+=160;h.step();assert.ok(!h.active(1));h.reconnect(1);
+ assert.ok(!h.active(1)&&!h.active(2));assert.deepEqual(h.queue,[]);
+});
+test("Hunt moves idle pilots to watch while keeping all eight seats staffed",()=>{
+ const g=new Game(),h=new Hunt(g);joinHunt(h,1);
+ h.clock=899;h.step();assert.equal(h.active(1),false);
+ assert.equal(g.ps.length,8);assert.ok(!h.queue.includes(1));assert.equal(h.tickets.size,1);
+});
+test("Hunt runs for two full rotations with bots, score reset and no soft lock",()=>{
+ const g=new Game(),h=new Hunt(g);let changes=0;
+ for(let i=0;i<roundTicks*2;i++){
+   if(h.step())changes++;
+   assert.equal(g.phase,1);
+   assert.equal(g.ps.length+h.seats.filter(s=>!s.id).length,8);
+   g.events=[];
+ }
+ assert.equal(changes,2);assert.equal(h.round,3);
+});
