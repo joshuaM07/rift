@@ -1,3 +1,5 @@
+import { wildlife, titanArt } from "./wild.ts";
+import { anomalies, titans } from "./chaos.ts";
 import { expand } from "./wire.ts";
 import { weather, shock, clearWeather } from "./weather.ts";
 import { spray, detonate } from "./spectacle.ts";
@@ -105,6 +107,9 @@ const modes = ["Classic Riot", "Total Mayhem", "Crown Chase", "Rift Rush", "Core
 const board = el("board");
 el("record").textContent = record();
 let trail = career().trail;
+const helm = document.querySelector<HTMLSelectElement>("#helm")!;
+helm.selectedIndex = Math.min(3,Math.max(0,Number(localStorage.helm)||0));
+helm.onchange = () => localStorage.helm = String(helm.selectedIndex);
 let rewardLine = "";
 let lastKO = -Infinity, chain = 0, rival = -1;
 let lastConfirm = -Infinity;
@@ -217,6 +222,7 @@ function join() {
     send({
       type: "join",
       compact: true,
+      helm: choice("helm"), skinTrail: trail,
       tactical: true,
       name: nick.value || "Pilot",
       c: color,
@@ -288,6 +294,7 @@ el("start").onclick = () => {
       arena: choice("roomarena"),
       bots: choice("roombots"),
       difficulty: choice("roomai"),
+      chaos: choice("roomchaos"),
     });
 };
 el("solobots").onchange = () => {
@@ -303,10 +310,11 @@ function practice() {
   localStorage.rrColor = color;
   local = new Game();
   local.ps = [player(1, nick.value, color, choice("power"))];
+  local.ps[0].helm = choice("helm");
   local.host = 1;
   local.arena = choice("soloarena");
   local.mode = choice("solomode");
-  local.start(choice("solobots"), choice("soloai"));
+  local.start(choice("solobots"), choice("soloai"),choice("chaos"));
   receive({ ...local.state(), full: [] });
 }
 el("solo").textContent = choice("solobots") ? "Play vs bots" : "Solo practice";
@@ -414,6 +422,7 @@ function showScore() {
     dot(c.exit, "#78ff83", 9);
     dot(c, "#ff46de", 10);
   }
+  if (state.titan) dot(state.titan,"#ff8c35",10);
   dot(me, "#49ffdf", 7);
   if (marker && state.t < marker.until) {
     dot(marker,"#191227",12);
@@ -530,6 +539,7 @@ function receive(m: any) {
   if (!menu.hidden) {
     const sorted = ranked(state.ps);
     el("mode").hidden = m.host !== id || !!local;
+    el("roomchaos").hidden = el("mode").hidden;
     el("roomarena").hidden = el("mode").hidden;
     el("roomopts").hidden = el("mode").hidden;
     const seats = 8 - state.ps.filter((p) => !p.bot).length;
@@ -546,7 +556,7 @@ function receive(m: any) {
         const result = settle(p, before.contracts);
         const earned = gain(p, won) + result.bonus;
         const unlocked = trails.filter(([, cost]) => before.xp < cost && before.xp + earned >= cost);
-        rewardLine = ["+" + earned + " XP", ...result.completed,
+        rewardLine = ["+" + earned + " XP", ...(p.trophies ? [p.trophies+" titan rewards"] : []), ...result.completed,
           ...unlocked.map(([name]) => name + " trail unlocked")].join("  •  ");
         el("record").textContent = record(p, won, modes[m.mode]);
       }
@@ -1014,6 +1024,7 @@ function compass(w: number, h: number) {
     dot(base, "#101531", 4);
     dot(base, banners[i], 2);
   });
+  if (state.titan) dot(state.titan,"#ff8c35",5);
   if (marker) dot(marker,"#ffdf49",4);
   dot(me, state.mode === 5 ? "#ffffff" : "#76ffeb", 3.5);
   label(
@@ -1207,6 +1218,12 @@ let hitUntil = 0,
 const recoil = new Map<number, number>();
 function effect([kind, x, y, z, name, angle, sourceX, sourceY]: any[]) {
   const now = performance.now();
+  if (kind === "awaken" || kind === "slain" || kind === "storm") {
+    say(kind==="storm" ? anomalies[z]+" • 12 seconds" : kind==="awaken" ?
+      titans[state.arena]+" • Orange marker" : name+" defeated "+titans[state.arena]);
+    sound(kind==="slain"?"chain":kind==="storm"?"ready":"fuse");
+    return;
+  }
   if (kind === "hit") {
     injuries.set(name, now);
     if (name === id) {
@@ -1665,7 +1682,7 @@ function pilot(p: Pilot, t: number) {
     ctx.rotate(Math.atan(p.v * d * 0.055));
     const length = 34 + Math.sin(t * 0.045) * 7;
     const aura = ctx.createRadialGradient(0, 10, 0, 0, 10, 38);
-    const [, , base, hot] = trails[p.id === id ? trail : 0] || trails[0];
+    const [, , base, hot] = trails[p.id === id ? trail : p.skinTrail] || trails[0];
     aura.addColorStop(0, hot + "d9");
     aura.addColorStop(1, "#008aff00");
     ctx.fillStyle = aura;
@@ -1729,7 +1746,28 @@ function pilot(p: Pilot, t: number) {
   ctx.translate(-flinch * 3, bob + flinch * 2);
   ctx.rotate(-flinch * 0.24);
   ctx.rotate(Math.sin(p.a) * 0.16);
-  if (p.power === 2) {
+  if (p.helm === 1) {
+    ctx.lineWidth=3;
+    ctx.strokeStyle="#ffeb84";
+    ctx.beginPath();ctx.ellipse(0,-32+bob,17,4,0,0,Math.PI*2);ctx.stroke();
+    for (const k of [-1,1]) {
+      ctx.save(); ctx.scale(k,1);
+      cut(ink,12,-12,32,-29,27,-8,16,0);
+      cut("#fffbc3",16,-12,29,-24,24,-10,16,-5);
+      ctx.restore();
+    }
+  } else if (p.helm===2) {
+    for(const side of [-1,1]){
+      ctx.save();ctx.scale(side,1);
+      cut(ink,3,-17,23,-37,20,-12,10,-6);
+      cut("#ff4c59",7,-19,20,-32,16,-15);
+      cut("#ffe095",15,-26,20,-32,18,-25);
+      ctx.restore();
+    }
+  } else if (p.helm===3) {
+    cut(ink,-19,-16,-21,-34,-8,-27,0,-39,9,-27,21,-34,18,-16);
+    cut("#ffc038",-15,-20,-17,-30,-6,-24,0,-35,7,-24,17,-30,15,-20);
+  } else if (p.power === 2) {
     // Swept fins lean back under thrust.
     const tilt = p.jet ? 6 : 0;
     for (let k = 0; k < 3; k++) {
@@ -1776,6 +1814,8 @@ function pilot(p: Pilot, t: number) {
   box(-12, -16, 32, 16, lacquer(-16, 16, "#2459ac", "#111331", "#070d2d"), 9);
   cut("#67bfff4d", -10, -12, -5, -16, 2, -16, -5, -6);
   const eye = p.h < 30 ? "#ff805e" : p.buff ? "#fff381" : "#cfffff";
+  if (p.helm===3) cut("#fffdd5",0,-30,4,-25,0,-20,-4,-25);
+  if (p.helm===2) cut("#ff465b",-10,-20,5,-16,20,-20,6,-12);
   const blink = (t + p.id * 391) % 3400 < 90;
   for (const k of [-1, 1]) {
     ctx.save();
@@ -1929,6 +1969,7 @@ function frame(t: number) {
     ctx.stroke();
     ctx.restore();
   }
+  if(!el("low").checked) wildlife(ctx,cx,cy,w/scale,h/scale,el("still").checked?0:t,state.arena,state.storm);
   terrain(ctx, land, cx, cy, w / scale, h / scale, el("still").checked ? 0 : t);
   if (!el("low").checked) {
     const depth = Math.max(0, Math.min(1, (cy - 1450) / 400));
@@ -1983,6 +2024,12 @@ function frame(t: number) {
       state.t,
     );
   landmarks(t);
+  if(state.titan) {
+    const b=state.titan, old=previous.titan;
+    const k=old && dist(old,b)<100 ? Math.max(0,Math.min(1,(t-last)/50)) : 1;
+    titanArt(ctx,old && k<1 ? {...b,x:old.x+(b.x-old.x)*k,y:old.y+(b.y-old.y)*k}:b,
+      state.arena,el("still").checked?0:t,state.t,el("low").checked);
+  }
   if (marker) {
     ctx.save();
     ctx.translate(marker.x,marker.y);
@@ -2435,6 +2482,12 @@ function frame(t: number) {
     objectiveArrow(w,h,marker,"#ffdf49");
     box(w/2-71,108,142,20,"#1a132ae8");
     label((state.mode===5 ? "RALLY " : "WAYPOINT ")+Math.round(dist(me,marker)/18)+"m • "+Math.ceil((marker.until-state.t)/20)+"s", w/2,122,11);
+  }
+  if (state.titan) objectiveArrow(w,h,state.titan,"#ff8c35");
+  if (state.storm) {
+    const y = marker ? 145 : 117;
+    box(w/2-80,y-14,160,21,"#231838ef",6);
+    label(anomalies[state.storm]+" • "+Math.ceil((state.stormEnd-state.t)/20)+"s",w/2,y,12);
   }
   compass(w, h);
   if (me.dead) {

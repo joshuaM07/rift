@@ -66,7 +66,7 @@ export class Brain {
           )
         : null
     )?.[0];
-    const threat =
+    const threat = g.titan?.marks.find(m=>range(p,m)<125) ||
       g.fuses.map((f) => g.shards[f.index]).find((s) => range(s, p) < 145) ||
       g.fields.find((b) => range(p, b) < (b.g === 4 ? 330 : 260));
     const home = g.bases[p.team], away = g.bases[1-p.team];
@@ -202,6 +202,8 @@ export class Brain {
       phase % 48 < [8, 16, 28][level];
     const assault = away && !defend && !blink && !swap && range(p,away)<440 &&
       g.l.visible(p,away) && (!enemy || r>160);
+    const hunt = g.titan && !blink && !swap && !threat && !p.safe &&
+      range(p,g.titan)<550 && (!enemy || r>210) && g.l.visible(p,g.titan) ? g.titan : null;
     this.intent = {
       n: t,
       dash:
@@ -211,8 +213,8 @@ export class Brain {
       d: clamp((dx - p.v * 3) / 55),
       j: thrust,
       dive: !thrust && dy > 72 && p.y < H - 320,
-      a: assault ? Math.atan2(away.y-p.y,away.x-p.x) : blink ? Math.atan2(dy, dx) : aim,
-      f: assault ? phase % 36 < 22 && !p.safe : fire,
+      a: hunt ? Math.atan2(hunt.y-p.y,hunt.x-p.x) : assault ? Math.atan2(away.y-p.y,away.x-p.x) : blink ? Math.atan2(dy, dx) : aim,
+      f: hunt ? phase % 32 < 18 : assault ? phase % 36 < 22 && !p.safe : fire,
       q: power,
       e: swap,
     };

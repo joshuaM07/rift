@@ -1,3 +1,4 @@
+import { chaosStep, woundTitan, type Titan } from "./chaos.ts";
 import {
   pads,
   lifts,
@@ -65,6 +66,7 @@ export function player(id: number, name: string, c: number, power: number) {
     id,
     name,
     team: -1,
+    helm: 0, skinTrail: 0, raid: 0, trophies: 0,
     coreDamage: 0,
     restored: 0,
     c,
@@ -409,6 +411,13 @@ export class Game {
   t = 0;
   phase = 0;
   mode = 0;
+  chaos = 0;
+  storm = 0;
+  stormEnd = 0;
+  lastStorm = 0;
+  nextStorm = 0;
+  nextTitan = 0;
+  titan: Titan | null = null;
   bases: (Point & { hp: number; hit: number })[] = [];
   winner = -1;
   // Orders travel only to teammates. Keep them out of shared snapshots.
@@ -546,7 +555,12 @@ export class Game {
   }
   brains = new Map<number, Brain>();
   difficulty = 1;
-  start(count = 0, difficulty = 1) {
+  start(count = 0, difficulty = 1, chaos = 0) {
+    this.chaos = Number.isInteger(chaos) && chaos>=0 && chaos<=3 ? chaos : 0;
+    this.titan = null;
+    this.nextTitan = 200;
+    this.nextStorm = 460 + Math.floor(Math.random()*120);
+    this.storm = this.lastStorm = this.stormEnd = 0;
     this.ps = this.ps.filter((p) => !p.bot);
     this.brains.clear();
     this.inputs.clear();
@@ -560,6 +574,7 @@ export class Game {
       const color = colors.findIndex((_, i) => !this.ps.some((p) => p.c === i));
       const bot = player(1000000 + n, botName(n), color, n % 3);
       bot.bot = true;
+      bot.helm = (n+1)%4;
       this.ps.push(bot);
       this.brains.set(bot.id, new Brain());
     }
@@ -578,6 +593,7 @@ export class Game {
     for (const p of this.ps)
       Object.assign(p, {
         x: 0,
+        raid: 0, trophies: 0,
         coreDamage: 0,
         restored: 0,
         gems: 0,
@@ -675,6 +691,7 @@ export class Game {
     this.l.apply(op);
     this.edits.push(op);
     this.events.push(["boom", s.x, s.y, r]);
+    if(this.titan && dist(this.titan,s)<r+50) woundTitan(this,s.id,r>100?165:82);
     for (let i = 0; i < this.shards.length; i++)
       if (dist(this.shards[i], s) < r + 16) this.ignite(i, s.id, 6);
     for (const p of this.ps) {
@@ -693,6 +710,7 @@ export class Game {
   step() {
     if (this.phase !== 1) return;
     this.t++;
+    if (this.chaos) chaosStep(this);
     if (this.arena)
       for (const [i, [x, y]] of coils.entries()) {
         const tick = phase(this.t, i);
@@ -823,6 +841,10 @@ export class Game {
             y += 3 * w;
             if (this.l.solid(x, y) || x < 0 || x >= W || y < 0 || y >= H) break;
             if (this.ignite(this.contact(x, y), p.id)) break;
+            if (this.titan && Math.hypot(this.titan.x-x,this.titan.y-y)<52) {
+              woundTitan(this,p.id,85);
+              break;
+            }
             const base = this.bases[1-p.team];
             if (base && Math.hypot(x-base.x,y-base.y) <= 42) {
               this.strike(1-p.team,85,p);
@@ -881,13 +903,17 @@ export class Game {
           this.ignite(this.contact(s.x, s.y), s.id)
         )
           return false;
+        if (!wall && this.titan && dist(s,this.titan)<52 && s.g!==1 && s.g<4) {
+          woundTitan(this,s.id,s.g===2?12:14);
+          return false;
+        }
         const coreHit = !wall && base && dist(s,base)<=42;
         const p = wall || coreHit
           ? null
           : this.ps.find(
               (o) => o.online && !o.dead && o.id !== s.id && (side < 0 || o.team !== side) && dist(o, s) < 22,
             );
-        if (wall || p || coreHit) {
+        if (wall || p || coreHit || (this.titan && dist(s,this.titan)<52)) {
           if (p && p.power === 1 && p.buff && s.bounce < 2) {
             s.id = p.id;
             s.v *= -1;
@@ -937,6 +963,7 @@ export class Game {
   }
   state() {
     return {
+      titan: this.titan, storm: this.storm, stormEnd: this.stormEnd, chaos: this.chaos,
       bases: this.bases,
       winner: this.winner,
       core: this.core,

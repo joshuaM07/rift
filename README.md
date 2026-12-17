@@ -67,3 +67,11 @@ TypeScript + Vite. Canvas 2D renders layered procedural pilots, terrain and effe
 
 
 **Squad calls and support.** Hold Tab or tap the radar to view frame rate and multiplayer round-trip time. Tap the expanded map to set an eight-second rally point for your Siege faction. Bots follow calls, except a guard defending a core under attack. Other modes use a private 30-second waypoint. After three seconds without damage, spend one gem near home with F or the repair prompt to restore up to 150 HP. Sudden death disables repairs. The CORE column shows damage dealt to enemy cores. Every 25 combined core damage and repair points earns 1 XP at the end of a multiplayer or bot match.
+
+### Titans and storms
+
+Choose Standard, Boss only, Storms only or Boss + storms before solo play or as the room host. Helmets are cosmetic and persist on this device. Watch the orange marker for Bloom Maw or Eclipse Engine. Leave the marked area before impact. At half health the boss can mark three pilots at once. Each surviving connected contributor earns a gem (up to three), 35 health and a ready power.
+
+Storms affect all pilots for 12 seconds. Jet surge refills fuel, Power rush accelerates cooldowns and Second wind restores health. Consecutive storms always differ.
+
+Run `CHAOS=3 MODE=5 FIGHT_MS=31000 node tests/trio.mjs` against the local Wrangler server for a six-pilot Siege sync and reconnect check. Run `python tests/chaos.py` with Playwright and CHROME pointing at Chromium for both maps.

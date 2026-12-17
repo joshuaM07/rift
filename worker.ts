@@ -106,6 +106,8 @@ export class Room {
         if (old) g.ps.find((p) => p.id === id)!.online = true;
         else {
           const p = player(id, m.name.trim().slice(0, 14), m.c, m.power);
+          if ([1,2,3].includes(m.helm)) p.helm=m.helm;
+          if ([1,2,3,4,5].includes(m.skinTrail)) p.skinTrail=m.skinTrail;
           g.ps.push(p);
           g.spawn(p);
         }
@@ -136,7 +138,7 @@ export class Room {
       if (m.type === "start" && id === g.host && g.phase !== 1) {
         g.arena = m.arena === 1 ? 1 : 0;
         g.mode = [1, 2, 3, 4, 5].includes(m.mode) ? m.mode : 0;
-        g.start(m.bots, m.difficulty);
+        g.start(m.bots, m.difficulty, m.chaos);
         for (const w of this.peers.values()) this.sync(w);
         this.run();
       } else if (m.type === "interact") {

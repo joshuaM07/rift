@@ -15,7 +15,7 @@ function connect(c, token) {
   w.bytes = 0;
   w.post = (m) => w.send(JSON.stringify({ ...m, version: 6 }));
   w.on("open", () =>
-    w.post({ type: "join", name: "Bot", power: 0, c, token, tactical:true, compact: c !== 0 }),
+    w.post({ type: "join", name: "Bot", power: 0, helm:c+1, c, token, tactical:true, compact: c !== 0 }),
   );
   w.on("message", (data) => {
     bytes += data.length;
@@ -36,7 +36,7 @@ function connect(c, token) {
 }
 const peers = [0, 1, 2].map(c => connect(c));
 await wait(1200);
-peers.find(w => w.pilot === w.state?.host).post({type:"start", bots:3, mode: Number(process.env.MODE || 0)});
+peers.find(w => w.pilot === w.state?.host).post({type:"start", chaos:Number(process.env.CHAOS||0), bots:3, mode: Number(process.env.MODE || 0)});
 let n = 0;
 function input(w) {
   if (w.readyState === 1)
@@ -76,6 +76,7 @@ if (process.env.MODE === "4") assert(b.state.mode === 4 && b.state.core?.exit);
 assert.equal(b.state.ps.filter(p=>p.bot).length, 3);
 assert.equal(b.state.ps.filter(p=>p.online).length, 6);
 assert(b.frames.size > 130);
+if(process.env.CHAOS==="3" && Number(process.env.FIGHT_MS)>=30000) assert([...b.frames.values()].some(m=>m.titan && m.storm));
 for (const peer of [b,c,peers[2]]) {
   let matched = 0;
   for (const [tick,m] of peer.frames) {

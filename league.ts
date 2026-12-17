@@ -96,7 +96,7 @@ export function career(): Career {
   }
 }
 export function gain(p: Pilot, won: boolean) {
-  return 20 + Math.floor((p.coreDamage + p.restored)/25) + 5 * p.k + 3 * p.assists + (won ? 40 : 0) + p.bonus * 6;
+  return 20 + p.trophies*30 + Math.floor((p.coreDamage + p.restored)/25) + 5 * p.k + 3 * p.assists + (won ? 40 : 0) + p.bonus * 6;
 }
 const goals = [
   ["Heavy hitter", 1200, "damage", 30],

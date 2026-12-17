@@ -204,7 +204,7 @@
       #home > div:has(#code) {
         grid-column: 1/-1;
       }
-      #home #solo {
+      #home #launch {
         grid-column: 2;
       }
       section {
@@ -613,7 +613,7 @@
       #home #palette {
         grid-column: 1;
       }
-      #home #solo {
+      #home #launch {
         grid-column: 2;
         grid-row: 5;
       }
@@ -724,6 +724,9 @@
         top: 24%;
       }
     }
+    .gear select,#launch select { min-width:0; font-size:13px; padding-inline:8px; }
+    #helm { width:44%; }
+    #launch select { width:65%; background:#382759; color:#ffdb8d; }
   </style>
   <canvas></canvas>
   <button id="access" hidden></button>
@@ -748,11 +751,11 @@
         <small>01　Pilot</small>
         <input id="nick" placeholder="Pilot name" maxlength="14" />
         <div id="palette"></div>
-        <select id="power">
+        <div class="gear"><select id="power">
           <option>Blink · teleport toward aim</option>
           <option>Reversal · reflect shots, block sniper</option>
           <option>Overdrive · unlimited thrust burst</option></select
-        ><small id="botlabel">02　Solo match</small>
+        ><select id="helm" aria-label="Helmet"><option>Class helm</option><option>Halo</option><option>Oni</option><option>Star crown</option></select></div><small id="botlabel">02　Solo match</small>
         <div id="arenaopts">
           <select id="soloarena" aria-label="Solo map">
             <option>Frontier</option>
@@ -782,7 +785,7 @@
             <option>Brutal</option>
           </select>
         </div>
-        <button id="solo">Play vs bots</button>
+        <div id="launch"><select id="chaos" aria-label="Match events"><option>Standard</option><option>Boss only</option><option>Storms only</option><option>Boss + storms</option></select><button id="solo">Play vs bots</button></div>
         <small id="netlabel">03　Private match</small
         ><button id="create">Create private room</button>
         <div>
@@ -815,7 +818,7 @@
             <option>Brutal</option>
           </select>
         </div>
-        <select id="roomarena" aria-label="Room map">
+        <select id="roomchaos" aria-label="Match events"><option>Standard</option><option>Boss only</option><option>Storms only</option><option>Boss + storms</option></select><select id="roomarena" aria-label="Room map">
           <option>Frontier</option>
           <option>Eclipse Station</option></select
         ><select id="mode">

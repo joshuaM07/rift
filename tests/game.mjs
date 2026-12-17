@@ -592,3 +592,33 @@ test("Orders are bounded, team scoped and cleared for rematches",()=>{
   assert.equal(g.phase,2);
   assert.equal(g.winner,-1);
 });
+
+import {chaosStep,woundTitan} from "../chaos.ts";
+for(const arena of [0,1]) test("Titan contribution and storm rotation "+arena,()=>{
+  const g=match();
+  g.arena=arena;
+  g.start(0,1,3);
+  g.t=200;
+  chaosStep(g);
+  assert(g.l.clear(g.titan.x,g.titan.y));
+  const [a,b]=g.ps;
+  a.h=b.h=40;
+  a.cd=100;
+  woundTitan(g,a.id,g.titan.max);
+  assert.equal(g.titan,null);
+  assert.deepEqual([a.h,a.cd,a.trophies,b.h,b.trophies],[75,0,1,40,0]);
+  g.t=g.nextStorm;
+  chaosStep(g);
+  const first=g.storm;
+  assert(first);
+  g.t+=240;
+  chaosStep(g);
+  assert.equal(g.storm,0);
+  g.t=g.nextStorm;
+  chaosStep(g);
+  assert(g.storm && g.storm!==first);
+  g.start();
+  g.t=200;
+  chaosStep(g);
+  assert(!g.titan && !g.storm);
+});
