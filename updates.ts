@@ -12,7 +12,7 @@ export function watchUpdates(){
     badge.textContent="v"+build+" · "+short;
   }
   function ready(){
-    if(!reg?.waiting&&!changed)return false;
+    if(!changed&&(!reg?.waiting||!sw.controller))return false;
     banner.hidden=false;
     const title=latest>build?"v"+latest+" ready":"Update ready";
     banner.textContent=title+" • Restart";

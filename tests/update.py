@@ -32,6 +32,7 @@ with sync_playwright() as pw:
     url=f"http://127.0.0.1:{server.server_port}/"
     p.goto(url)
     p.evaluate("navigator.serviceWorker.ready.then(()=>true)")
+    if not old: assert p.locator("#upgrade").is_hidden()
     p.reload()
     p.evaluate("localStorage.setItem('test-progress','kept')")
     if old:
