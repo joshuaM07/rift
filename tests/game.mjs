@@ -765,3 +765,123 @@ test("A storm and a living titan coexist in the same simulation snapshot",()=>{
   chaosStep(g);
   assert(g.state().titan && g.state().storm);
 });
+
+import {activate,drumHit,updateHazards,hidden,hazard} from "../arsenal.ts";
+function duel(){
+  const g=match();
+  const [p,b]=g.ps;
+  Object.assign(p,{x:300,y:150,a:0});
+  Object.assign(b,{x:383,y:150});
+  return {g,p,b};
+}
+test("Grapple pulls a target, respects cooldown and works on walls",()=>{
+  const {g,p,b}=duel();
+  activate(g,p,false);
+  assert(p.v>0 && b.v<0);
+  activate(g,p,false);
+  assert.equal(g.events.filter(e=>e[0]==="kit").length,1);
+  p.x=146;p.kitAt=0;p.a=Math.PI/2;p.v=p.w=0;
+  activate(g,p,false);assert(p.w>0);
+});
+test("Flame burst ends and respects team protection",()=>{
+  const {g,p,b}=duel();
+  p.kit=1;activate(g,p,false);
+  for(let n=0;n<16;n++){g.t++;updateHazards(g)}
+  assert.equal(g.hazards.length,0);assert(b.h<100);
+  p.team=b.team=1;
+  p.kitAt=0;
+  const before=b.h;
+  activate(g,p,false);
+  for(let n=0;n<16;n++){g.t++;updateHazards(g)}
+  assert.equal(b.h,before);
+});
+test("Sticky carries its fuse with the victim, orbital has a telegraph",()=>{
+  const {g,p,b}=duel();
+  p.kit=2;activate(g,p,false);
+  b.x+=100;g.t=20;updateHazards(g);
+  assert.equal(g.hazards[0].x,b.x);
+  b.h=4;g.t=32;updateHazards(g);
+  assert.equal(g.events.find(e=>e[0]==="ko")[8].kind,"sticky");
+  p.kitAt=0;p.kit=5;activate(g,p,false);
+  assert.equal(g.hazards[0].kind,"strike");assert.equal(g.hazards[0].end,57);
+  g.t=57;updateHazards(g);
+  assert(g.edits.length>=2);
+});
+test("Ricochet can bank up into a rival, lightning chains once per target",()=>{
+  const {g,p,b}=duel();
+  p.kit=3;p.a=Math.PI/2;p.x=b.x=146;b.y=65;
+  activate(g,p,false);assert.equal(b.h,54);
+  assert.equal(g.events.filter(e=>e[0]==="kit").length,2);
+  const next=player(3,"Rival",3,0);
+  Object.assign(next,{x:241,y:80,safe:0});g.ps.push(next);
+  p.kit=4;p.kitAt=0;p.a=-Math.PI/2;
+  activate(g,p,false);assert.equal(b.h,6);assert.equal(next.h,64);
+});
+test("Grounded punches and air kicks have different damage",()=>{
+  for(const ground of [false,true]){
+    const {g,p,b}=duel();
+    if(ground)p.y=b.y=679;
+    b.x=349;
+    activate(g,p,true);
+    assert.equal(b.h,ground?70:57);
+    activate(g,p,true);assert.equal(b.h,ground?70:57);
+  }
+});
+test("Cloak breaks on firing, gravity flip lifts, echo expires, time slows enemies",()=>{
+  const {g,p,b}=duel();
+  p.power=3;g.charge(p);assert(hidden(p));
+  g.inputs.set(p.id,{...idle,f:true});g.step();assert(!hidden(p));
+  p.power=4;p.cd=0;p.w=0;g.charge(p);move(p,idle,g.l);assert(p.w<0);
+  p.power=5;p.cd=0;g.charge(p);assert.equal(g.hazards[0].kind,"echo");
+  g.t+=90;updateHazards(g);assert.equal(g.hazards.length,0);
+  p.power=6;p.cd=0;g.charge(p);updateHazards(g);
+  assert(b.slow && !p.slow);
+  g.t+=80;updateHazards(g);updateHazards(g);assert(!b.slow);
+});
+test("Barrel fuses remove bridge, spawn damaging rubble, and reset on rematch",()=>{
+  const {g,p,b}=duel();
+  assert(g.l.solid(4820,880));
+  assert(drumHit(g,4680,834,p.id));
+  g.t=6;updateHazards(g);
+  assert(!g.l.solid(4820,880));assert(g.hazards.some(h=>h.kind==="rock"));
+  Object.assign(b,{x:4820,y:910});
+  g.t++;updateHazards(g);assert(b.h<100);
+  for(let n=0;n<36;n++){g.t++;updateHazards(g)}
+  assert.equal(g.broken&7,7);
+  g.start();assert.equal(g.broken,0);assert(g.l.solid(4820,880));
+});
+test("Starfall relic is consumed by a single triple strike",()=>{
+  const {g,p}=duel();hazard(g,"prize",p,p.id,400);updateHazards(g);
+  assert(p.star);activate(g,p,false);assert(!p.star);
+  assert.equal(g.hazards.filter(h=>h.kind==="strike").length,3);
+});
+
+test("Hazard deltas preserve delayed fuses, moving bombs, removal and replacement",()=>{
+  const enc=new Encoder(true), g=match();
+  let base;
+  const verify=()=>{
+    const m=g.state();
+    base=expand(base,JSON.parse(enc.encode(m)));
+    assert.deepEqual(base.hazards,JSON.parse(JSON.stringify(m.hazards)));
+  };
+  verify();
+  hazard(g,"strike",g.ps[0],1,25);verify();
+  hazard(g,"bomb",g.ps[1],1,32,2);verify();
+  g.ps[1].x+=35;g.t++;updateHazards(g);verify();
+  g.t=25;updateHazards(g);verify();
+  g.t=32;updateHazards(g);verify();
+});
+test("Eclipse attacks vertical lanes and Bloom Maw leaves damaging spores",()=>{
+  for(const arena of [0,1]){
+    const {g,p,b}=duel();
+    g.arena=arena;g.l=new Land(arena);
+    g.chaos=1;g.t=25;g.nextTitan=900;
+    g.titan={x:400,y:90,hp:80,max:100,next:25,hit:0,marks:[{x:300,y:150}]};
+    Object.assign(b,{x:300,y:330});
+    chaosStep(g);
+    assert.equal(b.h,arena?68:100);
+    assert.equal(g.hazards.some(h=>h.kind==="spore"),!arena);
+    g.t+=12;updateHazards(g);
+    assert.equal(p.h,arena?68:61);
+  }
+});

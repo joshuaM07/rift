@@ -82,7 +82,11 @@ export function titanArt(c:C,b:Titan,arena:number,t:number,tick:number,low:boole
   const dt=t/1000;
   for(const m of b.marks){
     c.save();c.translate(m.x,m.y);
-    orb(c,0,0,104,"#ff372630");
+    if(arena){
+      c.fillStyle="#ff463933";c.fillRect(-55,-390,110,780);
+      c.strokeStyle="#ff865f";c.lineWidth=3;c.strokeRect(-55,-390,110,780);
+      c.fillStyle="#fff19e";c.fillRect(-2,-390,4,780);
+    }else orb(c,0,0,104,"#ff372630");
     c.strokeStyle="#ff7753";c.lineWidth=3;
     c.beginPath();c.arc(0,0,104,0,tau);c.stroke();
     c.strokeStyle="#ffefa4";c.lineWidth=6;

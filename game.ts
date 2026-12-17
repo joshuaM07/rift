@@ -1,3 +1,5 @@
+import {activate,drumHit,hazard,rupture,updateHazards,type Hazard} from "./arsenal.ts";
+import type {Cause} from "./finish.ts";
 import {district} from "./districts.ts";
 import {contactHit,type Impact} from "./finish.ts";
 import { chaosStep, woundTitan, type Titan } from "./chaos.ts";
@@ -46,7 +48,7 @@ export const guns = [
   "The Divorce",
   "World Eater",
 ];
-export const powers = ["Blink", "Reversal", "Overdrive"];
+export const powers = ["Blink", "Reversal", "Overdrive","Cloak","Gravity flip","Decoy","Time field"];
 export const ammo = [0, 3, 9, 5, 1, 1];
 const speeds = [76, 29, 60, 0, 32, 31],
   delays = [2, 15, 12, 24, 18, 18];
@@ -59,7 +61,7 @@ export const idle = {
   e: false,
   q: false,
 };
-export type Input = typeof idle & { dash?: boolean; dive?: boolean };
+export type Input = typeof idle & { dash?: boolean; dive?: boolean; useKit?: boolean; melee?: boolean };
 type Point = { x: number; y: number };
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 export const clamp = (x: number, m: number) => Math.max(-m, Math.min(x, m));
@@ -68,6 +70,7 @@ export function player(id: number, name: string, c: number, power: number) {
     id,
     name,
     team: -1,
+    kit:0, kitAt:0, fistAt:0, star:false,slow:false,
     helm: 0, skinTrail: 0, raid: 0, trophies: 0,
     coreDamage: 0,
     restored: 0,
@@ -212,6 +215,7 @@ export function move(p: Pilot, i: Input, l: Land) {
       p.w = Math.max(-29, p.w - 5);
       p.fuel = Math.min(100, p.fuel + 3);
     }
+  if(p.power===4 && p.buff && !p.jet && !i.dive)p.w=Math.max(-18,p.w-3.6);
   const current=district(l.arena,p.x,p.y);
   if(current===1 && !i.dive)p.v=Math.min(31,p.v+5);
   if(current===2 && !p.jet)p.w=(p.w-.88)*.91;
@@ -221,6 +225,7 @@ export function move(p: Pilot, i: Input, l: Land) {
     p.v = 30 * p.dashDir;
     p.w *= 0.25;
   }
+  if(p.slow){p.v*=.56;p.w*=.56}
   const steps = Math.ceil(Math.max(Math.abs(p.v), Math.abs(p.w)) / 3);
   for (let s = 0; s < steps; s++) {
     if (l.clear(p.x + p.v / steps, p.y)) p.x += p.v / steps;
@@ -403,8 +408,10 @@ export class Game {
         break;
       }
       if (length <= 28) return;
-    } else p.buff = p.power === 1 ? 24 : 70;
-    p.cd = [240, 300, 360][p.power] / (this.mode === 1 ? 2 : 1);
+    } else if(p.power===5)hazard(this,"echo",p,p.id,86,Math.cos(p.a)<0?-1:1);
+    else if(p.power===6)hazard(this,"slow",p,p.id,75);
+    else p.buff = [0,24,70,60,50][p.power];
+    p.cd = [240,300,360,380,240,280,400][p.power] / (this.mode === 1 ? 2 : 1);
     this.events.push(["warp", p.x, p.y, p.power]);
   }
 
@@ -412,6 +419,8 @@ export class Game {
   ps: Pilot[] = [];
   shots: Shot[] = [];
   events: any[][] = [];
+  hazards:Hazard[]=[];
+  broken=0;
   edits: Edit[] = [];
   t = 0;
   phase = 0;
@@ -562,6 +571,7 @@ export class Game {
   brains = new Map<number, Brain>();
   difficulty = 1;
   start(count = 0, difficulty = 1, chaos = 0) {
+    this.hazards=[];this.broken=0;
     this.chaos = Number.isInteger(chaos) && chaos>=0 && chaos<=3 ? chaos : 0;
     this.titan = null;
     this.nextTitan = 200;
@@ -599,6 +609,7 @@ export class Game {
     for (const p of this.ps)
       Object.assign(p, {
         x: 0,
+        kitAt:0,fistAt:0,star:false,slow:false,
         raid: 0, trophies: 0,
         coreDamage: 0,
         restored: 0,
@@ -633,6 +644,7 @@ export class Game {
       attacker = this.ps.find((o) => o.id === id);
     if (attacker && attacker !== p && p.team >= 0 && attacker.team === p.team) return;
     if (attacker && attacker !== p) attacker.damage += dealt;
+    if(p.power===3)p.buff=0;
     p.regen = 105;
     p.h -= Math.ceil(h);
     p.v += v;
@@ -686,7 +698,7 @@ export class Game {
       p.until = this.t + 80;
     }
   }
-  blast(s: Point & { g: number; id: number }, chain=false) {
+  blast(s: Point & { g: number; id: number }, chain=false,source?:Cause) {
     const r = s.g === 4 ? 226 : s.g === 5 ? 142 : 94;
     if (this.bases.length) {
       const user = this.ps.find(p=>p.id===s.id);
@@ -700,6 +712,7 @@ export class Game {
     this.l.apply(op);
     this.edits.push(op);
     this.events.push(["boom", s.x, s.y, r]);
+    rupture(this,s,r);
     if(this.titan && dist(this.titan,s)<r+50) woundTitan(this,s.id,r>100?165:82);
     for (let i = 0; i < this.shards.length; i++)
       if (dist(this.shards[i], s) < r + 16) this.ignite(i, s.id, 6);
@@ -713,13 +726,14 @@ export class Game {
           (r > 100 ? 168 : 112) * f * (p.id === s.id ? 0.55 : 1),
           (32 * f * (p.x - s.x)) / (d || 1),
           (27 * f * (p.y - s.y)) / (d || 1) - 6,
-          {kind:chain?"chain":"blast",x:s.x,y:s.y,g:chain?undefined:s.g,radius:r},
+          {kind:source??(chain?"chain":"blast"),x:s.x,y:s.y,g:chain||source?undefined:s.g,radius:r},
         );
     }
   }
   step() {
     if (this.phase !== 1) return;
     this.t++;
+    updateHazards(this);
     if (this.chaos) chaosStep(this);
     if (this.arena)
       for (const [i, [x, y]] of coils.entries()) {
@@ -828,6 +842,10 @@ export class Game {
         p.g = p.g ? 0 : p.ammo ? p.slot : 0;
         i.e = false;
       }
+      if(i.useKit || i.melee){
+        activate(this,p,!!i.melee);
+        i.useKit=i.melee=false;
+      }
       const burst = i.dash && !p.dashCd;
       move(p, i, this.l);
       if (i.dash) i.dash = false;
@@ -838,6 +856,7 @@ export class Game {
         continue;
       }
       if (i.f && !p.delay) {
+        if(p.power===3)p.buff=0;
         p.safe = 0;
         const g = p.g,
           speed = speeds[g],
@@ -850,6 +869,7 @@ export class Game {
             x += 3 * v;
             y += 3 * w;
             if (this.l.solid(x, y) || x < 0 || x >= W || y < 0 || y >= H) break;
+            if (y<1356 && drumHit(this,x,y,p.id))break;
             if (this.ignite(this.contact(x, y), p.id)) break;
             if (this.titan && Math.hypot(this.titan.x-x,this.titan.y-y)<52) {
               woundTitan(this,p.id,85);
@@ -906,6 +926,7 @@ export class Game {
         s.y += s.w / n;
         if (s.x < 0 || s.x >= W || s.y < 0 || s.y > H) return false;
         const wall = this.l.solid(s.x, s.y);
+        if(!wall && s.y<1356 && drumHit(this,s.x,s.y,s.id))return false;
         if (
           !wall &&
           s.g !== 1 &&
@@ -974,6 +995,7 @@ export class Game {
   }
   state() {
     return {
+      hazards:this.hazards,broken:this.broken,
       titan: this.titan, storm: this.storm, stormEnd: this.stormEnd, chaos: this.chaos,
       bases: this.bases,
       winner: this.winner,

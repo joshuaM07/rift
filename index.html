@@ -6,7 +6,7 @@
   /><link rel="manifest" href="/app.webmanifest" /><meta
     name="theme-color"
     content="#16122c"
-  /><title>Rift Riot • Paradise Lost</title>
+  /><title>Rift Riot • Absolute Chaos</title>
   <style>
     * {
       box-sizing: border-box;
@@ -732,7 +732,7 @@
     #launch select { width:65%; background:#382759; color:#ffdb8d; }
     #board:has(tr:nth-child(11)) {pointer-events:auto}
     #board:has(tr:nth-child(11)) td {padding-block: 2px; font-size: clamp(10px, 1.6vh, 12px)}
-  </style>
+  </style><link rel="stylesheet" href="/deck.css">
   <canvas></canvas>
   <button id="access" hidden></button>
   <aside id="lock" hidden>
@@ -744,23 +744,25 @@
     </div>
     <small>EXPOSED WHILE DECODING</small>
   </aside>
-  <main>
+  <main id="deck"><span id="release">RIFT RIOT　/　v26</span><button id="upgrade" hidden>Update ready • Restart</button>
     <aside id="hero">
       <h1>RIFT <b>RIOT</b></h1>
       <img src="/hero.webp" alt="Jetpack pilot" /><small
-        >BEND REALITY. BREAK EVERYTHING.</small
+        >ABSOLUTE CHAOS</small
       >
     </aside>
     <section>
       <article id="home">
-        <small>01　Pilot</small>
-        <input id="nick" placeholder="Pilot name" maxlength="14" />
-        <div id="palette"></div>
-        <div class="gear"><select id="power">
-          <option>Blink · teleport toward aim</option>
-          <option>Reversal · reflect shots, block sniper</option>
-          <option>Overdrive · unlimited thrust burst</option></select
-        ><select id="helm" aria-label="Helmet"><option>Class helm</option><option>Halo</option><option>Oni</option><option>Star crown</option></select></div><small id="botlabel">02　Solo match</small>
+        <small class="capline">Your pilot<span>Loadout</span></small>
+        <div><input id="nick" aria-label="Pilot name" placeholder="Pilot name" maxlength="14"><div id="palette"></div></div>
+        <div class="gear"><select id="power" aria-label="Power">
+          <option>Blink</option><option>Reversal</option><option>Overdrive</option>
+          <option>Cloak</option><option>Gravity flip</option><option>Decoy</option><option>Time field</option></select>
+          <select id="helm" aria-label="Helmet"><option>Class helm</option><option>Halo</option><option>Oni</option><option>Star crown</option></select></div>
+        <select id="gadget" aria-label="Gadget"><option>Grappling hook</option><option>Flamethrower</option><option>Sticky bomb</option><option>Ricochet rifle</option><option>Lightning cannon</option><option>Orbital strike</option></select>
+        <button id="queue"><svg viewBox="0 0 20 20"><path d="M3 1L19 10L3 19Z"/></svg>Quick Play<span>Online • 2–15</span></button>
+        <div id="playnet"><button id="create">Host room</button><input id="code" maxlength="10" aria-label="Room code" placeholder="Room code"><button id="join" class="alt">Join</button></div>
+        <small id="botlabel" class="capline">Solo match<span>vs bots</span></small>
         <div id="arenaopts">
           <select id="soloarena" aria-label="Solo map">
             <option>Frontier</option>
@@ -791,16 +793,6 @@
           </select>
         </div>
         <div id="launch"><select id="chaos" aria-label="Match events"><option>Standard</option><option>Boss only</option><option>Storms only</option><option>Boss + storms</option></select><button id="solo">Play vs bots</button></div>
-        <small id="netlabel">03　Online</small
-        ><div id="playnet"><button id="queue" title="Public Total Mayhem • 2–15 pilots">Quick Play</button><button id="create">Private</button></div>
-        <div>
-          <input id="code" maxlength="10" placeholder="Room code" /><button
-            id="join"
-            class="alt"
-          >
-            Join room
-          </button>
-        </div>
         <button id="record"></button>
       </article>
       <article id="room" hidden>
@@ -839,7 +831,7 @@
   </main>
   <aside id="pads">
     <i>MOVE ↑ JET</i><i>AIM + FIRE</i><i>JET</i><i>POWER</i><i>SWAP</i
-    ><i>DASH</i>
+    ><i>DASH</i><i>GEAR</i><i>MELEE</i>
   </aside>
   <aside hidden id="board"></aside>
   <button aria-label="Settings" id="settings">⚙</button>
@@ -847,7 +839,7 @@
     <strong id="pausetitle">Flight deck</strong>
     <p>
       A/D move • W or Space to jump, hold to fly • Mouse fire<br />E swap • Q
-      power • Shift dash • S dive • F gear, vault or gate • 1–3 runes • Tab
+      power • R gadget • X melee • Shift dash • S dive • F gear, vault or gate • 1–3 runes • Tab
       scores
     </p>
     <label

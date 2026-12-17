@@ -15,7 +15,7 @@ function connect(c, token) {
   w.bytes = 0;
   w.post = (m) => w.send(JSON.stringify({ ...m, version: 6 }));
   w.on("open", () =>
-    w.post({ type: "join", name: "Bot", power: 0, helm:c+1, c, token, tactical:true, compact: c !== 0, tracks:c===1 }),
+    w.post({ type: "join", name: "Bot", power: c+4, kit:c+1, helm:c+1, c, token, tactical:true, compact: c !== 0, tracks:c===1 }),
   );
   w.on("message", (data) => {
     bytes += data.length;
@@ -40,7 +40,7 @@ peers.find(w => w.pilot === w.state?.host).post({type:"start", chaos:Number(proc
 let n = 0;
 function input(w) {
   if (w.readyState === 1)
-    w.post({type:"input", n:++n, a:1.4, d:Math.sin(n/50), j:n%45<12, f:true, e:false, q:false});
+    w.post({type:"input", n:++n, a:1.4, d:Math.sin(n/50), j:n%45<12, f:true, e:false, q:n%127===0, useKit:n%71===0, melee:n%43===0});
 }
 const pump = setInterval(() => peers.forEach(input), 50);
 await wait(3500);

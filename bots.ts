@@ -26,7 +26,7 @@ export class Brain {
     const phase = t + (p.id % 100) * 71;
     const zig = Math.sin(phase / 11) > 0 ? 1 : -1;
     const nearest = g.ps
-      .filter((o) => o !== p && (p.team < 0 || o.team !== p.team) && o.online && !o.dead && !o.safe)
+      .filter((o) => o !== p && (p.team < 0 || o.team !== p.team) && o.online && !o.dead && !o.safe && !(o.power===3 && o.buff))
       .map((o) => {
         const distance = range(p, o);
         return {
@@ -45,8 +45,9 @@ export class Brain {
     if (nearest?.o.id !== this.target || p.safe)
       this.aimAt = t + [16, 10, 5][level];
     this.target = nearest?.o.id || 0;
-    const enemy = nearest?.o,
-      r = nearest?.distance ?? 2000;
+    const echo=g.hazards.find(h=>h.kind==="echo" && h.id===nearest?.o.id && g.l.visible(p,h));
+    const enemy = echo && nearest ? {...nearest.o,x:echo.x,y:echo.y,v:echo.arg*7,w:0} : nearest?.o,
+      r = enemy ? range(p,enemy) : 2000;
     const pickup = g.drops
       .filter(
         (b) =>

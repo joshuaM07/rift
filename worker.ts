@@ -100,7 +100,7 @@ export class Room {
           !Number.isInteger(m.c) ||
           m.c < 0 ||
           m.c > 7 ||
-          ![0, 1, 2].includes(m.power)
+          ![0,1,2,3,4,5,6].includes(m.power)
         )
           return ws.close(4001, "Invalid pilot");
         if (m.tactical === true) this.tactical.add(ws);
@@ -121,6 +121,7 @@ export class Room {
         if (old) g.ps.find((p) => p.id === id)!.online = true;
         else {
           const p = player(id, m.name.trim().slice(0, 14), m.c, m.power);
+          if([1,2,3,4,5].includes(m.kit))p.kit=m.kit;
           if ([1,2,3].includes(m.helm)) p.helm=m.helm;
           if ([1,2,3,4,5].includes(m.skinTrail)) p.skinTrail=m.skinTrail;
           g.ps.push(p);
@@ -182,6 +183,8 @@ export class Room {
           f: m.f,
           e: m.e || !!prev?.e,
           dive: m.dive === true,
+          melee:m.melee===true || !!prev?.melee,
+          useKit:m.useKit===true || !!prev?.useKit,
           dash: m.dash === true || !!prev?.dash,
           q: m.q || !!prev?.q,
         });

@@ -1,3 +1,4 @@
+import {hazard} from "./arsenal.ts";
 import type { Game, Pilot } from "./game.ts";
 import { W, H } from "./world.ts";
 
@@ -40,6 +41,7 @@ export function woundTitan(g:Game,id:number,amount:number) {
     o.gems = Math.min(3,o.gems+1);
     o.cd = 0;
   }
+  if(Math.random()<.35)hazard(g,"prize",b,id,480);
   g.events.push(["slain",b.x,b.y,id,p.name],["boom",b.x,b.y,142]);
   g.titan=null;
 }
@@ -81,13 +83,19 @@ export function chaosStep(g:Game) {
     if(g.t<b.next) return;
     for(const mark of b.marks){
       g.events.push(["boom",mark.x,mark.y,94]);
-      for(const p of targets) if(Math.hypot(p.x-mark.x,p.y-mark.y)<104 && g.l.visible(p,mark))
+      if(!g.arena)hazard(g,"spore",mark,-1,rage?60:36);
+      for(const p of targets) if((g.arena ? Math.abs(p.x-mark.x)<55 && Math.abs(p.y-mark.y)<390 :
+        Math.hypot(p.x-mark.x,p.y-mark.y)<104) && g.l.visible(p,mark))
         g.hurt(p,-1,32,Math.sign(p.x-mark.x)*18,-16,{kind:"titan",x:mark.x,y:mark.y,radius:94});
     }
     b.marks=[];
     b.next=g.t+(rage?44:68);
   } else if(g.t>=b.next){
     b.marks=targets.filter(p=>distance(p)<850).slice(0,rage?3:1).map(p=>({x:p.x,y:p.y}));
+    if(rage && b.marks.length===1){
+      const m=b.marks[0],spacing=g.arena?165:210;
+      b.marks.push({x:m.x-spacing,y:m.y},{x:m.x+spacing,y:m.y});
+    }
     b.next=g.t+(b.marks.length?32:15);
     if(b.marks.length) g.events.push(["fuse",b.x,b.y,0]);
   } else {

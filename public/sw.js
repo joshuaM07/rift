@@ -1,14 +1,16 @@
-const cacheName = "rift-v25";
+const cacheName = "rift-v26";
 self.oninstall = (e) =>
   e.waitUntil(
     (async () => {
       const cache = await caches.open(cacheName);
       const res = await fetch("/", { cache: "reload" });
+      const css = (await res.clone().text()).match(/href="(\/assets\/[^"]+\.css)"/)?.[1];
       const script = (await res.clone().text()).match(
         /src="(\/assets\/[^"]+\.js)"/,
       )[1];
       await cache.addAll([
         script,
+        ...(css ? [css] : []),
         "/sky.webp",
         "/hero.webp",
         "/rock.webp",
@@ -45,3 +47,4 @@ self.onfetch = (e) => {
       caches.match(e.request).then((hit) => hit || fetch(e.request)),
     );
 };
+self.onmessage = event => {if(event.data==="apply")self.skipWaiting()};

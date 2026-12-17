@@ -21,6 +21,8 @@ curl -sf "$URL/" >/dev/null
 python tests/performance.py
 python tests/browser.py
 python tests/mobile.py
+python tests/deck.py
+python tests/update.py
 python tests/impact.py
 python tests/quick.py
 node tests/load.mjs

@@ -1,0 +1,100 @@
+/* Flight deck */
+#deck {
+  --aqua:#77fff2; --gold:#ffda52;
+  display:grid;grid-template-columns:minmax(0,1fr) min(475px,45vw);
+  align-items:center;gap:4vw;padding:36px max(6vw,42px);
+  background:linear-gradient(100deg,#0b104126 32%,#100f3866 63%,#0a0d26de),linear-gradient(0deg,#081433bd,transparent 46%),url(/sky.webp) center/cover;
+  isolation:isolate;
+}
+#deck #hero{display:grid;place-items:center;align-content:start;width:100%;height:min(79vh,56vw);max-height:810px}
+#deck #hero h1{font:italic 1000 min(9.2vw,15vh)/1 system-ui;letter-spacing:-.084em;transform:rotate(-5deg) skew(-5deg);-webkit-text-stroke:.075em #0e1031;text-shadow:-.04em .064em #322075,-.07em .10em #100e37;paint-order:stroke fill}
+#deck #hero img{width:min(40vw,61vh);top:23%;max-width:600px;display:block;filter:drop-shadow(-14px 18px 13px #0a154a55)}
+#deck #hero small{display:block;top:min(10.3vw,16.8vh);bottom:auto;transform:rotate(-5deg) skew(-8deg);font:italic 1000 clamp(11px,1.1vw,19px)/1 system-ui;letter-spacing:.2em;background:#ffc941;color:#13122b;text-shadow:none;padding:.52em 1.4em;box-shadow:-4px 4px #171234;z-index:2}
+#deck #hero:before{content:"";position:absolute;inset:22% 4% 0;opacity:.68;background:repeating-conic-gradient(from 30deg,transparent 0 11deg,#fff6cb8f 12deg 13deg);mask-image:radial-gradient(ellipse,#000 0%,transparent 68%);animation:flare 6s ease-in-out infinite alternate}
+@keyframes flare{to{transform:rotate(8deg) scale(1.1)}}
+#deck section{width:100%;max-width:none;position:relative;border-radius:20px;border:1px solid #9dd5ff52;padding:clamp(16px,2vw,27px);box-shadow:0 25px 65px #060828a6,inset 0 2px #79fff4;background:linear-gradient(140deg,#18264aFA,#0c122efc 60%,#221841fc)}
+#deck #home{display:flex;flex-direction:column;gap:10px}
+#deck #home div{display:flex;align-items:center;gap:8px;min-width:0}
+#deck #home :is(button,input,select){margin:0;min-width:0;border-radius:8px;font-size:14px;height:39px;line-height:1.1;padding:0 10px}
+#deck #home :is(input,select){background:#263457;color:#f4f7ff;border:1px solid #90aef12e}
+#deck #home :is(button,input,select):focus-visible{outline:2px solid #fff;outline-offset:2px}
+#deck #home .capline{justify-content:space-between;display:flex;align-items:center;color:var(--aqua);text-transform:uppercase;font-size:11px;letter-spacing:.16em;font-weight:900;margin:0}
+#deck #home .capline span{color:#a3add1;font-size:10px;letter-spacing:.08em}
+#deck #home #nick{width:43%}
+#deck #home #palette{flex:1;gap:5px}
+#deck #home #palette button{height:26px;flex:1;padding:0;border-radius:6px;outline-offset:1px}
+#deck #home #helm{width:40%}
+#deck #home #power{width:60%}
+#deck #home #gadget{width:100%;color:#ffdd89}
+#deck #home #queue{background:linear-gradient(110deg,#ffec77,#ffb433);color:#211632;display:flex;align-items:center;justify-content:space-between;height:65px;padding:0 18px;box-shadow:inset 0 -5px #e77b17,0 4px 20px #ffbd241a;border:1px solid #ffe492;font-weight:1000;font-style:italic;font-size:25px;letter-spacing:-.04em;text-transform:uppercase}
+#deck #queue span{font-size:11px;font-style:normal;letter-spacing:.05em}
+#deck #queue svg{width:24px;fill:currentColor}
+#deck #home #create{width:38%;background:#65e8eb}
+#deck #home #join{width:21%;background:#414d79}
+#deck #home #code{width:41%;text-transform:uppercase;font-size:13px}
+#deck #home #botlabel{border-top:1px solid #ffffff24;padding-top:14px;margin-top:3px}
+#deck #home #modehelp{font:500 12px/1.3 system-ui;min-height:16px;color:#c2ccea;margin:0}
+#deck #home #solo{background:linear-gradient(120deg,#7954e9,#9950e0);box-shadow:inset 0 -3px #4b3095;color:white;font-size:16px;font-weight:950;letter-spacing:0}
+#deck #home #launch select{width:65%}
+#deck #home #record{border:1px solid #97a4f230;color:#d7dcff;background:#101734;font-size:12px;height:34px}
+#deck #home #record:after{content:"   ›";color:var(--aqua)}
+#deck #home button:hover{transform:translateY(-1px)}
+#deck #home button:active{transform:translateY(1px)}
+#release{position:absolute;top:13px;left:16px;background:#111735db;border:1px solid #b4ddff66;color:#fff;padding:6px 11px;font-size:11px;border-radius:6px;letter-spacing:.13em}
+#upgrade{position:fixed;left:50%;transform:translateX(-50%);top:8px;z-index:9;width:auto;font-size:14px;box-shadow:0 6px 20px #0006}
+#deck[hidden] #upgrade{display:none}
+#pads i:nth-child(7){right:112px;bottom:103px}
+#pads i:nth-child(8){left:112px;bottom:103px}
+@media(max-height:715px) and (min-width:961px){
+ #deck{padding-block:18px}
+ #deck #home{gap:6px}
+ #deck #home #queue{height:54px}
+ #deck section{padding:16px 20px}
+}
+@media(max-width:960px) and (min-aspect-ratio: 6/5),(max-height:550px) and (orientation:landscape){
+ #deck{grid-template-columns:1fr min(65vw,650px);gap:1vw;padding:12px 48px 12px 14px}
+ #deck #hero{height:65vh}
+ #deck #hero h1{font-size:6vw;white-space:normal;line-height:.92}
+ #deck #hero small{top:6.8vw;font-size:8px}
+ #deck #hero img{width:min(32vw,46vh);top:auto;bottom:0}
+ #deck section{padding:13px}
+ #deck #home{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;align-items:center}
+ #deck #home > *{grid-area:auto;grid-column:1}
+ #deck #home #botlabel,#deck #home #arenaopts,#deck #home #modehelp,#deck #home #soloopts,#deck #home #launch{grid-column:2}
+ #deck #home #botlabel{grid-row:1;border:0;margin:0;padding:0}
+ #deck #home #arenaopts{grid-row:2}
+ #deck #home #modehelp{grid-row:3;font-size:11px}
+ #deck #home #soloopts{grid-row:4}
+ #deck #home #launch{grid-row:5}
+ #deck #home #queue{grid-row:5;height:38px;font-size:16px;padding:0 10px}
+ #deck #queue span{font-size:9px}
+ #deck #queue svg{width:14px}
+ #deck #home #playnet{grid-column:1;grid-row:6}
+ #deck #home #record{grid-column:2;grid-row:6;font-size:10px}
+ #deck #home :is(button,input,select),#deck #home #code,#deck #home #solo{font-size:12px;padding:0 5px;height:33px}
+ #deck #home #palette{gap:3px}
+ #deck #home #palette button{height:20px}
+ #deck #home div{gap:4px}
+ #deck #home .capline span{display:none}
+ #deck #home #launch select{width:90%}
+}
+@media(max-aspect-ratio: 6/5) and (max-width:960px){
+ #deck{display:flex;flex-direction:column;gap:14px;padding:45px 14px 16px;justify-content:safe center}
+ #deck #hero{height:clamp(80px,14vh,150px);width:min(100%,480px);align-self:center;flex-shrink:0;justify-items:start}
+ #deck #hero h1{font-size:min(13.5vw,75px);margin-left:2vw}
+ #deck #hero img{top:-12%;width:min(30vw,157px);right:-1%}
+ #deck #hero small{top:min(14.6vw,80px);left:14%;font-size:10px}
+ #deck section{max-width:475px;align-self:center}
+ #deck #home{gap:8px}
+ #deck #home #queue{height:54px;font-size:20px}
+ #deck #home :is(button,input,select),#deck #home #solo{font-size:13px;padding-inline:7px}
+}
+@media(prefers-reduced-motion:reduce){#deck #hero img,#deck #hero:before{animation:none}}
+@media(max-width:740px) and (orientation:landscape){
+ #deck #home #queue span{display:none}
+ #deck #home #queue{justify-content:center;gap:8px}
+ #deck #home #create,#deck #home #code{font-size:10px;padding-inline:3px}
+ #deck #home #helm{width:47%;font-size:11px}
+ #deck #home #power{width:53%}
+}
+#deck #home #join{min-width:44px}

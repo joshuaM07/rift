@@ -1,3 +1,6 @@
+import {kits,hidden} from "./arsenal.ts";
+import {gearArt,trace} from "./kitArt.ts";
+import {watchUpdates} from "./updates.ts";
 import {drawDistrict} from "./districts.ts";
 import {clearFilm, finish, hasHighlight, playHighlight, replay, samplePose, skipFilm} from "./replay.ts";
 import {title,type Impact} from "./finish.ts";
@@ -71,8 +74,7 @@ el("settings").onclick = () => {
 };
 addEventListener("pointerdown", unlock);
 if ("serviceWorker" in navigator)
-  navigator.serviceWorker
-    .register("/sw.js")
+  watchUpdates()
     .catch(() => say("Offline cache unavailable"));
 if (!navigator.onLine) say("Offline • practice available");
 let color = 0,
@@ -137,6 +139,7 @@ for (const name of [
   "killcam",
   "zoom",
   "power",
+  "gadget",
   "soloarena",
   "roomarena",
   "solomode",
@@ -236,7 +239,7 @@ function join() {
       tactical: true,
       name: nick.value || "Pilot",
       c: color,
-      power: choice("power"),
+      power: choice("power"),kit:choice("gadget"),
       token,
     });
   };
@@ -326,6 +329,7 @@ function practice() {
   localStorage.rrColor = color;
   local = new Game();
   local.ps = [player(1, nick.value, color, choice("power"))];
+  local.ps[0].kit=choice("gadget");
   local.ps[0].helm = choice("helm");
   local.host = 1;
   local.arena = choice("soloarena");
@@ -419,7 +423,7 @@ function showScore() {
   for (const v of state.vaults)
     if (v.ready <= state.t && me && dist(me, v) < 700) dot(v, "#ffce54", 4);
   for (const p of state.ps)
-    if (p.online && !p.dead && p.id !== id)
+    if (p.online && !p.dead && p.id !== id && !concealed(p))
       dot(p, banners[p.team] || (p.id === state.crown ? "#ffeb65" : "#ff4c69"), 6);
   state.bases?.forEach((b,i) => {
     dot(b, banners[i], 11);
@@ -990,6 +994,9 @@ function objectiveArrow(w: number, h: number, b: {x:number;y:number}, col: strin
   ctx.restore();
 }
 
+function concealed(p:Pilot){
+  return hidden(p) && p.id!==id && (p.team<0 || me?.team!==p.team);
+}
 function compass(w: number, h: number) {
   if (!me) return;
   const mw = w < 800 ? 114 : 160,
@@ -1003,7 +1010,7 @@ function compass(w: number, h: number) {
   let best = Infinity;
   if (state.mode === 3) dot(beacon(state.t, state.arena), "#ffe068", 5);
   for (const p of state.ps) {
-    if (!p.online || p.dead) continue;
+    if (!p.online || p.dead || concealed(p)) continue;
     if (p.id === state.crown) crown = p;
     if (p.id === id) continue;
     dot(p, "#160e28", 4);
@@ -1100,6 +1107,8 @@ onkeydown = (e) => {
     el("settings").click();
     return;
   }
+  if(!e.repeat && lock.hidden && e.code==="KeyR")input.useKit=true;
+  if(!e.repeat && lock.hidden && e.code==="KeyX")input.melee=true;
   if (e.code.startsWith("Shift") && !e.repeat && lock.hidden) input.dash = true;
   if (!e.repeat && e.code === "KeyF" && !prompt.hidden) {
     action(0);
@@ -1176,6 +1185,8 @@ canvas.onpointerdown = (e) => {
   if (k === 3) input.q = true;
   if (k === 4) input.e = true;
   if (k === 5) input.dash = true;
+  if(k===6)input.useKit=true;
+  if(k===7)input.melee=true;
   stick(e);
 };
 function release(e: PointerEvent) {
@@ -1241,6 +1252,7 @@ setInterval(() => {
     if (!me.dead && lock.hidden) move(me, input, land);
   }
   input.f = held;
+  delete input.useKit;delete input.melee;
   input.dash = input.e = input.q = false;
 }, 50);
 function paint(op?: number[]) {
@@ -1254,6 +1266,15 @@ const falls:Fall[]=[];
 const recoil = new Map<number, number>();
 function effect([kind, x, y, z, name, angle, sourceX, sourceY, detail]: any[]) {
   const now = performance.now();
+  if(kind==="prize" && name===id)say("STARFALL • Next gadget fires a triple strike");
+  if(kind==="kit"){
+    if(Math.hypot(x-cx,y-cy)<960 || Math.hypot(angle-cx,sourceX-cy)<960){
+      if(fx.length>=128)fx.shift();
+      fx.push({kind,x,y,z,name,angle,sourceX,t:now});
+      sound(z===4?"precision":z===0?"dash":z>=7?"land":"fire",z>=7?18:0,(x-cx)/700);
+    }
+    return;
+  }
   if (kind === "awaken" || kind === "slain" || kind === "storm") {
     say(kind==="storm" ? anomalies[z]+" • 12 seconds" : kind==="awaken" ?
       titans[state.arena]+" • Orange marker" : name+" defeated "+titans[state.arena]);
@@ -2157,7 +2178,7 @@ function frame(t: number) {
     }
     ctx.globalCompositeOperation = "lighter";
     for (const p of state.ps)
-      if (p.online && !p.dead && p.jet && Math.abs(p.x-cx)<w/scale/2+90 && Math.abs(p.y-cy)<h/scale/2+90)
+      if (p.online && !p.dead && !concealed(p) && p.jet && Math.abs(p.x-cx)<w/scale/2+90 && Math.abs(p.y-cy)<h/scale/2+90)
         glow(ctx, p.x, p.y + 25, 86, "#3cc6ff65");
     for (const s of state.shots)
       if (s.g && Math.abs(s.x-cx)<w/scale/2+100 && Math.abs(s.y-cy)<h/scale/2+100)
@@ -2203,6 +2224,13 @@ function frame(t: number) {
       state.t,
     );
   landmarks(t);
+  gearArt(ctx,state.arena,state.broken,state.hazards||[],state.t,el("still").checked?0:t,cx,cy,w/scale,h/scale,reducedFX(),o=>{
+    const owner=state.ps.find(p=>p.id===o.id);
+    if(!owner)return;
+    ctx.save();ctx.globalAlpha=owner.id===id?.5:.94;
+    pilot({...owner,x:o.x,y:o.y,v:o.arg*7,buff:0,safe:0},t,true);
+    ctx.restore();
+  });
   if(state.titan) {
     const b=state.titan, old=previous.titan;
     const k=old && dist(old,b)<100 ? Math.max(0,Math.min(1,(t-last)/50)) : 1;
@@ -2315,7 +2343,7 @@ function frame(t: number) {
   drawnShots.clear();
   drawFalls(t);
   for (const p of state.ps) {
-    if (p.dead || !p.online) continue;
+    if (p.dead || !p.online || concealed(p)) continue;
     const visible = p.id === id ? pose :
       interp(p, previous.ps.find((o) => o.id === p.id && !o.dead));
     if(coast && p.id!==id && visible!==p && !p.dashTime){
@@ -2323,7 +2351,9 @@ function frame(t: number) {
       if(land.clear(x,y)){visible.x=x;visible.y=y}
     }
     if (!local) drawnPilots.set(p.id, visible);
+    if(hidden(p))ctx.globalAlpha=.45;
     pilot(visible, t);
+    ctx.globalAlpha=1;
   }
   for (const shot of state.shots) {
     if (
@@ -2426,7 +2456,7 @@ function frame(t: number) {
     if (big && Math.hypot(me!.x - f.x, me!.y - f.y) < f.z)
       ctx.globalAlpha *= 0.68;
     ctx.translate(f.x, f.y);
-    if (f.kind === "repair") {
+    if(f.kind==="kit"){trace(ctx,f.z,f.angle-f.x,f.sourceX-f.y,u)}else if (f.kind === "repair") {
       ring(0,0,55+40*u,"#71ffaf",4);
       for (let i=-2;i<=2;i++) {
         const y = -45 - (el("still").checked ? 0 : u*78) + 13*Math.abs(i);
@@ -2606,10 +2636,14 @@ function frame(t: number) {
     45,
     10,
   );
+  const kitLeft=Math.max(0,(me.kitAt||0)-state.t);
+  const item=me.star?"Starfall":kits[me.kit||0];
+  box(12,94,194,21,opaque,7);
+  label((touch?"":"R • ")+item+(kitLeft?"  "+(kitLeft/20).toFixed(1)+"s":"  ◆")+(me.slow?"  SLOW":""),109,109,11);
   let line = 0;
   for (const k of feed)
     if (k.end > t) {
-      const y = 101 + line++ * 24;
+      const y = 119 + line++ * 24;
       box(12, y, 194, 21, "#0b102aba", 6);
       label(k.text, 109, y + 14, 10);
     }
@@ -2633,15 +2667,17 @@ function frame(t: number) {
     label("+ RECOVERING", 62, 107, 10);
   }
   if (state.t < 110 && !touch && w > 730) {
-    box(w / 2 - 264, h - 44, 528, 32, "#131331db", 16);
+    box(w / 2 - 316, h - 44, 632, 32, "#131331db", 16);
     label(
-      "A/D MOVE   W JET   S DIVE   SHIFT DASH   E SWAP   Q POWER   F USE",
+      "A/D MOVE  W JET  S DIVE  SHIFT DASH  E SWAP  Q POWER  R GEAR  X HIT  F USE",
       w / 2,
       h - 23,
       13,
     );
   }
   if (touch) {
+    pads[6].textContent=kitLeft?Math.ceil(kitLeft/20)+"s":"GEAR";
+    pads[7].textContent=me.fistAt>state.t?"…":"MELEE";
     pads[5].textContent = me.dashCd ? (me.dashCd / 20).toFixed(1) : "DASH";
     pads[3].textContent = me.cd ? Math.ceil(me.cd / 20) + "s" : "POWER";
   }

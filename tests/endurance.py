@@ -19,7 +19,7 @@ with sync_playwright() as pw:
         const w=new WebSocket(path);
         peers.push(w);
         Object.assign(w,{bytes:0,gaps:[],tick:0,frames:0});
-        w.onopen=()=>post(w,{type:"join",name:"Trial "+i,power:i%3,c:i%8,compact:true,tracks:true,tactical:true});
+        w.onopen=()=>post(w,{type:"join",name:"Trial "+i,power:i%7,kit:i%6,c:i%8,compact:true,tracks:true,tactical:true});
         w.onclose=e=>errors.push([i,e.code,e.reason]);
         w.onmessage=e=>{
           const m=JSON.parse(e.data);
@@ -39,7 +39,7 @@ with sync_playwright() as pw:
       let n=0;
       const send=setInterval(()=>{
         n++;
-        peers.forEach((w,i)=>post(w,{type:"input",n,d:Math.cos(n/37+i),a:Math.sin(n/28+i)*3,j:(n+i)%43<13,f:true,e:false,q:n%211===0}));
+        peers.forEach((w,i)=>post(w,{type:"input",n,d:Math.cos(n/37+i),a:Math.sin(n/28+i)*3,j:(n+i)%43<13,f:true,e:false,q:n%211===0,useKit:(n+i)%87===0,melee:(n+i)%37===0}));
       },50);
       await wait(duration*1000);
       clearInterval(send);

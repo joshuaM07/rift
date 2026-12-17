@@ -95,3 +95,22 @@ The client retains up to ten pilot poses per participant, plus the last personal
 Weapon mastery on this device unlocks copper, frost and solar trim at 5, 15 and 30 weapon KOs respectively. Score credit for environmental deaths does not count toward weapon ranks. Check Pilot career for progress.
 
 In Frontier, ride Gale Pass above Highwire or dive to resist the wind. In Eclipse Station, enter the Null Chamber above the hangar for weightless drift. Thrust and dive steer you through the split hatches.
+
+### v26 • Absolute Chaos
+
+Use Quick Play for the public room, Host room or Join for private matches, or choose map, mode, AI and modifiers under Solo match. The lobby shows the installed release. When another worker finishes installing, choose Update ready to restart from the menu. Updates never reload active matches. Returning to an online tab checks for new releases. Existing v25 tabs must be closed once to pick up the new menu.
+
+Choose one gadget in addition to your power and weapons. Aim with the mouse or right stick and press R or tap Gear. Press X or tap Melee for a close punch on the ground or a harder flying kick in the air.
+
+| Gadget | Use |
+| --- | --- |
+| Grappling hook | Pull yourself toward terrain or reel in an opponent within 540 units. |
+| Flamethrower | Sweep the short flame cone across exposed enemies and fuel drums. |
+| Sticky bomb | Attach a timed blast to a pilot or plant it on terrain. |
+| Ricochet rifle | Bank a shot off up to three surfaces. |
+| Lightning cannon | Chain an arc between up to three visible opponents. |
+| Orbital strike | Mark a point 420 units along your aim. Get clear before impact. |
+
+Use Q or Power for the selected ability. Cloak conceals you from rival pilots and radar until you attack, take damage or time runs out. Gravity flip lifts you until you dive or the buff ends. Decoy sends out a moving double that can lure bots. Time field slows enemy movement inside its circle. Cloaking affects presentation and targeting. Network snapshots still carry positions.
+
+On Frontier, fire at the red drums over Highwire. On Eclipse Station, try the elevated tramway. Blasts near the middle drums collapse part of the span and send damaging chunks down into the fight. Bloom Maw now leaves toxic spores. Eclipse Engine warns you about vertical attack lanes. Both enrage at half health. Titan kills have a 35% chance to leave a gold Starfall relic for 24 seconds. Pick it up to replace the next gadget use with three staggered orbital strikes.

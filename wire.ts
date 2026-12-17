@@ -1,5 +1,5 @@
 // All compact peers receive the same ordered baseline. Events and terrain edits stay whole.
-const rows = ["ps", "shots", "drops", "vaults"] as const;
+const rows = ["ps", "shots", "drops", "vaults", "hazards"] as const;
 type Row = Record<string, unknown>;
 type Base = Partial<Record<typeof rows[number], Row[]>>;
 export class Encoder {
@@ -11,6 +11,7 @@ export class Encoder {
     for (const key of rows) {
       const old = this.base[key];
       const next: Row[] = frame[key];
+      if(!next){delete this.base[key];continue}
       this.base[key] = next.map(row => ({ ...row }));
       // Array indices shift whenever a projectile expires. Keep authoritative
       // positions and lifetimes, reuse only unchanged projectile metadata.
@@ -48,7 +49,7 @@ export function expand(base: any, frame: any) {
   }
   for (const key of rows) {
     const patch = frame[key];
-    if (Array.isArray(patch)) continue;
+    if (!patch || Array.isArray(patch)) continue;
     const values = base[key].slice();
     for (const i in patch) values[i] = { ...values[i], ...patch[i] };
     frame[key] = values;
