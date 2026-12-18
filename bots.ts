@@ -1,3 +1,4 @@
+import {Mode} from "./modes.ts";
 import {ringSize} from "./frontiers.ts";
 import { coils, phase as coilPhase } from "./station.ts";
 import { beacon } from "./rush.ts";
@@ -80,7 +81,7 @@ export class Brain {
     const order = g.orders.get(p.team);
     const rally = order && order.until > t && !(guard && t-home.hit < 60) ? order : null;
     const flag=g.flags[1-p.team];
-    const objective = (g.mode===10&&!rally?(g.mana||g.titan||beacon(t,g.arena)):null)||(g.mana&&range(g.mana,p)<1200?g.mana:null)|| (g.mode===9&&range(p,{x:5760,y:2304})>ringSize(t)-450?{x:5760,y:2304}:null)|| (flag?.carrier===p.id?g.flags[p.team]:null)||rally||flag || siegeGoal || (g.mode === 3 ? beacon(t, g.arena)
+    const objective = (g.mode===Mode.Hunt&&!rally?(g.mana||g.titan||beacon(t,g.arena)):null)||(g.mana&&range(g.mana,p)<1200?g.mana:null)|| (g.mode===Mode.LastStanding&&range(p,{x:5760,y:2304})>ringSize(t)-450?{x:5760,y:2304}:null)|| (flag?.carrier===p.id?g.flags[p.team]:null)||rally||flag || siegeGoal || (g.mode === Mode.Rush ? beacon(t, g.arena)
       : g.core?.carrier === p.id ? g.core.exit : g.core);
     // Patrol locally when no opponents are nearby.
     const patrol = Math.sin(phase / 85) > 0 ? 1 : -1;

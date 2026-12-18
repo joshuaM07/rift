@@ -1,3 +1,4 @@
+import {Mode} from "./modes.ts";
 import {lava,train,stormWind,ringSize} from "./frontiers.ts";
 import type {Flag} from "./rules.ts";
 type C=CanvasRenderingContext2D;
@@ -67,7 +68,7 @@ export function field(c:C,a:number,m:number,t:number,flags:Flag[],x:number,w:num
    c.beginPath();c.arc(f.home.x,f.home.y,78,0,7);c.stroke();
    c.fillRect(f.x,f.y-87,4,63);c.fillRect(f.x,f.y-87,47,27);
  }
- if(m===9){
+ if(m===Mode.LastStanding){
    c.beginPath();c.rect(0,0,11520,4608);c.moveTo(5760+ringSize(t),2304);c.arc(5760,2304,ringSize(t),0,7);
    c.fillStyle="#fc16494f";c.fill("evenodd");c.lineWidth=9;c.strokeStyle="#ff5274";c.stroke();
  }

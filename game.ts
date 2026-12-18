@@ -1,3 +1,4 @@
+import {Mode,teamModes} from "./modes.ts";
 
 import {sites as padsByMap,nodes,portals,liftsByMap,stock,safes,stormWind} from "./frontiers.ts";
 import {extraContacts} from "./rush.ts";
@@ -332,7 +333,7 @@ export class Game {
   take(p: Pilot, d: Game["drops"][number]) {
     p.g = p.slot = d.g;
     p.ammo = ammo[d.g];
-    d.wait = d.g >= 4 ? (this.mode === 1 ? 1000 : 2200) : 760;
+    d.wait = d.g >= 4 ? (this.mode === Mode.Mayhem ? 1000 : 2200) : 760;
     if (d.g >= 4) {
       this.fields.push({ x: d.x, y: d.y, g: 4, id: -1, left: 60 });
       this.events.push(["collapse", d.x, d.y, 4]);
@@ -420,7 +421,7 @@ export class Game {
       if (key !== 4) this.events.push(["fail", v.x, v.y, 0, id]);
     } else if (++v.step === v.code.length) {
       v.owner = 0;
-      v.ready = this.t + (this.mode === 1 ? 480 : 900);
+      v.ready = this.t + (this.mode === Mode.Mayhem ? 480 : 900);
       p.g = p.slot = 4 + Math.floor(Math.random() * 2);
       p.ammo = 1;
       p.gems = Math.min(3, p.gems + 1);
@@ -445,7 +446,7 @@ export class Game {
     } else if(p.power===5)hazard(this,"echo",p,p.id,86,Math.cos(p.a)<0?-1:1);
     else if(p.power===6)hazard(this,"slow",p,p.id,75);
     else p.buff = [0,24,70,60,50][p.power];
-    p.cd = [240,300,360,380,240,280,400][p.power] / (this.mode === 1 ? 2 : 1);
+    p.cd = [240,300,360,380,240,280,400][p.power] / (this.mode === Mode.Mayhem ? 2 : 1);
     this.events.push(["warp", p.x, p.y, p.power]);
   }
 
@@ -458,7 +459,7 @@ export class Game {
   edits: Edit[] = [];
   t = 0;
   phase = 0;
-  mode = 0;
+  mode: number = Mode.Classic;
   chaos = 0;
   storm = 0;
   stormEnd = 0;
@@ -472,7 +473,7 @@ export class Game {
   orders = new Map<number, Point & { until:number; by:string }>();
   rally(id:number,x:number,y:number) {
     const p = this.ps.find(o=>o.id===id);
-    if (!p?.online || p.team < 0 || ![5,7,8,10].includes(this.mode) || this.phase !== 1 ||
+    if (!p?.online || p.team < 0 || !teamModes.includes(this.mode) || this.phase !== 1 ||
         !Number.isFinite(x) || !Number.isFinite(y) || x<0 || x>W || y<0 || y>H)
       return;
     const old = this.orders.get(p.team);
@@ -559,7 +560,7 @@ export class Game {
   host = 0;
   inputs = new Map<number, Input>();
   spawn(p: Pilot) {
-    if(this.mode===7&&p.team<0)p.team=1;
+    if(this.mode===Mode.Infection&&p.team<0)p.team=1;
     if ((this.bases.length||this.flags.length) && p.team < 0) {
       const count = (team: number) => this.ps.filter(o=>o.team===team && o.online).length;
       p.team = count(0) <= count(1) ? 0 : 1;
@@ -574,7 +575,7 @@ export class Game {
     if(this.arena===2)safe=safe.filter(s=>s.y<2700);
     if (!safe.length) safe = [{ x: 148, y: 679 }];
     const live = this.ps.filter((o) => o !== p && !o.dead && o.online && o.x);
-    if(this.mode===10){
+    if(this.mode===Mode.Hunt){
       // Spread teammates along the platform so a single blast cannot wipe a spawn stack.
       safe=safe.flatMap(b=>[0,-80,80,-160,160].map(dx=>({x:b.x+dx,y:b.y})))
         .filter(b=>this.l.clear(b.x,b.y)&&this.l.solid(b.x,b.y+22));
@@ -589,11 +590,11 @@ export class Game {
     }
     // Prefer a flank about three seconds out, with a steep penalty for spawn camping.
     const score = (b: Point) => {
-      if(this.mode===10){
+      if(this.mode===Mode.Hunt){
         const target=this.mana||this.titan||beacon(this.t,this.arena);
         return -Math.abs(dist(b,target)-620)-(live.some(o=>dist(o,b)<75)?3500:0)-(live.some(o=>o.team!==p.team&&dist(o,b)<400)?5000:0);
       }
-      if (this.mode === 3) {
+      if (this.mode === Mode.Rush) {
         const d = dist(b, beacon(this.t, this.arena));
         return (
           -Math.abs(d - 720) - (live.some((o) => dist(b, o) < 470) ? 4500 : 0)
@@ -619,8 +620,8 @@ export class Game {
       buff: 0,
       fuel: 100,
     });
-    if(this.mode===6)equip(p);
-    if(this.mode===9&&this.t>0)p.dead=1;
+    if(this.mode===Mode.GunGame)equip(p);
+    if(this.mode===Mode.LastStanding&&this.t>0)p.dead=1;
   }
   brains = new Map<number, Brain>();
   difficulty = 1;
@@ -676,7 +677,7 @@ export class Game {
         streak: 0,
         best: 0,
         bonus: 0,
-        rush: this.mode === 3,
+        rush: this.mode === Mode.Rush,
         delay: 0,
         cd: 0,
       });
@@ -685,20 +686,20 @@ export class Game {
     this.orders.clear();
     for (const p of this.ps) p.team = -1;
     this.grace.clear();this.flags=[];this.contested=this.ps.filter(p=>p.online).length>1;
-    if(this.mode===5||this.mode===8)this.prepareSiege();
-    if(this.mode===8){
+    if(this.mode===Mode.Siege||this.mode===Mode.CaptureFlag)this.prepareSiege();
+    if(this.mode===Mode.CaptureFlag){
       this.flags=this.bases.map(({x,y})=>({x,y,home:{x,y},carrier:0,score:0,reset:0}));
       this.bases=[];
     }
-    if(this.mode===6){this.drops=[];this.vaults=[]}
-    if(this.mode===7){
+    if(this.mode===Mode.GunGame){this.drops=[];this.vaults=[]}
+    if(this.mode===Mode.Infection){
       this.ps.forEach(p=>p.team=0);
       if(this.ps.length>1)this.ps[Math.floor(Math.random()*this.ps.length)].team=1;
     }
     for (const p of this.ps) this.spawn(p);
     this.core = null;
-    if (this.mode === 4 && this.ps.length) this.rollCore(this.ps[0]);
-    if (this.mode === 2 && this.ps.length)
+    if (this.mode === Mode.Heist && this.ps.length) this.rollCore(this.ps[0]);
+    if (this.mode === Mode.Crown && this.ps.length)
       this.mark(this.ps[Math.floor(Math.random() * this.ps.length)].id);
   }
   hurt(p: Pilot, id: number, h: number, v: number, w: number, hit?:Impact) {
@@ -706,7 +707,7 @@ export class Game {
     if(hit?.kind==="head") h*=1.25;
     const attacker = this.ps.find((o) => o.id === id);
     if (attacker && attacker !== p && p.team >= 0 && attacker.team === p.team) {
-      if(this.mode!==10)return;
+      if(this.mode!==Mode.Hunt)return;
       h*=.35;v*=.35;w*=.35;
     }
     if(this.living){
@@ -755,7 +756,7 @@ export class Game {
           o.id ===
           (id === p.id || id < 0 ? (this.t < p.until ? p.last : -1) : id),
       );
-      if(this.mode===10&&killer&&killer!==p){
+      if(this.mode===Mode.Hunt&&killer&&killer!==p){
         if(killer.team===p.team){
           this.huntScore[p.team]-=3;
           this.events.push(["soul",p.x,p.y,0,"Team kill • −3 for "+factions[p.team]]);
@@ -763,7 +764,7 @@ export class Game {
         }else this.huntScore[killer.team]++;
       }
       p.asc=p.dragon=p.morph=p.fusion=p.burn=p.ritual=0;
-      p.deaths++;if(this.mode===7)p.team=1;
+      p.deaths++;if(this.mode===Mode.Infection)p.team=1;
       p.streak = 0;
       if (killer) {
         rivalry(this,p,killer);if(this.living&&hit?.g!==undefined&&hit.g>=0&&hit.g<=5&&killer.mutant<0){
@@ -774,7 +775,7 @@ export class Game {
             notice(this,killer,guns[idx]+" • "+mutations[killer.choice]);
           }
         }
-        killer.k++;if(this.mode===6)equip(killer);
+        killer.k++;if(this.mode===Mode.GunGame)equip(killer);
         if (!killer.dead) killer.streak++;
         killer.best = Math.max(killer.best, killer.streak);
       }
@@ -786,7 +787,7 @@ export class Game {
         const a = this.ps.find((o) => o.id === p.last);
         if (a) {a.assists++;if(a.pet===7)grow(this,a,12)}
       }
-      p.dead = this.mode===7?28:42;
+      p.dead = this.mode===Mode.Infection?28:42;
       this.events.push([
         "ko",
         p.x,
@@ -860,7 +861,7 @@ export class Game {
       for (const f of due)
         this.blast({ ...this.shards[f.index], id: f.id, g: 1 },true);
     }
-    if (this.mode === 2) {
+    if (this.mode === Mode.Crown) {
       const live = this.ps.filter((o) => o.online && !o.dead);
       const royal = live.find((o) => o.id === this.crown);
       if (!royal && live.length)
@@ -906,12 +907,12 @@ export class Game {
     for (const p of this.ps) {
       if (!p.online) continue;
       if (p.dead) {
-        if(this.mode===9)continue;
+        if(this.mode===Mode.LastStanding)continue;
         if (!--p.dead) this.spawn(p);
         continue;
       }
       const i: Input =
-        this.brains.get(p.id)?.decide(this,p,this.mode===10?[0,0,1,1,1,1,2,2][p.c]:this.difficulty) ||
+        this.brains.get(p.id)?.decide(this,p,this.mode===Mode.Hunt?[0,0,1,1,1,1,2,2][p.c]:this.difficulty) ||
         this.inputs.get(p.id) ||
         idle;
       p.ack = i.n;
@@ -947,7 +948,7 @@ export class Game {
           if (p.ammo && p.slot >= 4) continue;
           if (p.bot || !p.ammo || p.slot === d.g) this.take(p, d);
         }
-      if (i.e && this.mode!==6) {
+      if (i.e && this.mode!==Mode.GunGame) {
         p.g = p.g ? 0 : p.ammo ? p.slot : 0;
         i.e = false;
       }
@@ -991,7 +992,7 @@ export class Game {
             }
             const target = this.ps.find(
               (o) =>
-                o !== p && (this.mode===10 || p.team < 0 || o.team !== p.team) &&
+                o !== p && (this.mode===Mode.Hunt || p.team < 0 || o.team !== p.team) &&
                 o.online &&
                 !o.dead &&
                 Math.hypot(o.x - x, o.y - y) < 21,
@@ -1023,11 +1024,11 @@ export class Game {
         p.delay = p.asc>this.t||p.mutGun===g&&p.mutant>=0?Math.ceil(delays[g]*.7):delays[g];
         p.v -= v * (g ? 7 : 1);
         p.w -= w * (g ? 6 : 1);
-        if (g && this.mode!==6 && !--p.ammo) p.g = 0;
+        if (g && this.mode!==Mode.GunGame && !--p.ammo) p.g = 0;
       }
     }
     this.shots = this.shots.filter((s) => {
-      let side = (this.bases.length||this.mode===7||this.mode===8) ? this.ps.find(o=>o.id===s.id)?.team ?? -1 : -1;
+      let side = (this.bases.length||this.mode===Mode.Infection||this.mode===Mode.CaptureFlag) ? this.ps.find(o=>o.id===s.id)?.team ?? -1 : -1;
       const base = this.bases[1-side];
       const n = Math.ceil(Math.hypot(s.v, s.w) / 3);
       for (let k = 0; k < n; k++) {
@@ -1089,10 +1090,10 @@ export class Game {
       }
       return --s.life > 0;
     });
-    if(this.mode>=6||this.arena>=2)advance(this);
-    if(this.mode>=6)return;
-    if (this.mode === 3) this.updateRush();
-    if (this.mode === 4) this.updateCore();
+    if(this.mode>=Mode.GunGame||this.arena>=2)advance(this);
+    if(this.mode>=Mode.GunGame)return;
+    if (this.mode === Mode.Rush) this.updateRush();
+    if (this.mode === Mode.Heist) this.updateCore();
     if (this.bases.length) {
       const [a,b] = this.bases;
       if (this.t === 4200 && a.hp && a.hp === b.hp)
