@@ -1,5 +1,7 @@
 # Playtest status
 
+> This log covers v2 to v10, ending with Eclipse Station on 16 December 2026. Later releases kept protocol 6 and are listed in [CHANGELOG.md](CHANGELOG.md), but their playtest checks are not recorded here.
+
 Live at https://rift-riot.joshapps.workers.dev/ on 16 December 2026. The deployed Worker embeds the Vite files because the connector supports module upload. Wrangler config uses separate Static Assets for subsequent CLI deploys. No plan changes.
 
 ## Eclipse Station · protocol 6

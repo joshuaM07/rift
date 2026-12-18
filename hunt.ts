@@ -1,3 +1,4 @@
+import {Mode} from "./modes.ts";
 import {Game,player,type Pilot} from "./game.ts";
 import {Brain,botName} from "./bots.ts";
 import {beacon} from "./rush.ts";
@@ -14,7 +15,7 @@ export class Hunt{
   game:Game;
   nextBot=1000000;
   constructor(g:Game){
-    this.game=g;g.mode=10;g.living=true;g.arena=Math.floor(Math.random()*5);
+    this.game=g;g.mode=Mode.Hunt;g.living=true;g.arena=Math.floor(Math.random()*5);
     g.start(0,1,3);this.fill();
   }
   active(id:number){return this.seats.some(s=>s.id===id)}

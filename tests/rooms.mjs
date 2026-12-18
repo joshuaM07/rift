@@ -51,7 +51,8 @@ console.log("Isolation, host authority and invalid input passed");
 a.close();
 b.close();
 other.close();
-await wait(31500);
+// Private rooms hold a disconnected seat for 90 seconds (see worker.ts).
+await wait(91500);
 const expired = await enter(key, a.token);
 assert.equal((await once(expired, "close"))[0], 4003);
 console.log("Seat expiry passed");

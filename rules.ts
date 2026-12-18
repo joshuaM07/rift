@@ -1,3 +1,4 @@
+import {Mode} from "./modes.ts";
 
 import type {Game,Pilot} from "./game.ts";
 import {lava,train,ringSize} from "./frontiers.ts";
@@ -8,7 +9,7 @@ export function equip(p:Pilot){
 }
 export function advance(g:Game){
  const {t,arena:a,mode:m}=g;
- if(m<6&&a===4&&t%260!==190)return;
+ if(m<Mode.GunGame&&a===4&&t%260!==190)return;
  const active=g.ps.filter(p=>p.online);
  if(a===2&&t%260===150){
    const vent=[1180,3910,5690,7240,10640][Math.floor(t/260)%5];
@@ -23,17 +24,17 @@ export function advance(g:Game){
    if(a===2&&p.y>lava(t)&&t%5===0)g.hurt(p,-1,26,0,-20,{kind:"fire",x:p.x,y:p.y});
    if(a===3&&Math.abs(p.y-2360)<52&&Math.abs(p.x-train(t))<18)
      g.hurt(p,-1,80,36,-24,{kind:"debris",x:p.x,y:p.y});
-   if(m===9&&Math.hypot(p.x-5760,p.y-2304)>ringSize(t)&&t%5===0)
+   if(m===Mode.LastStanding&&Math.hypot(p.x-5760,p.y-2304)>ringSize(t)&&t%5===0)
      g.hurt(p,-1,t>=3300?50:10,0,0,{kind:"void",x:p.x,y:p.y});
-   if(m===6&&p.g!==Math.min(p.k,5))equip(p);
+   if(m===Mode.GunGame&&p.g!==Math.min(p.k,5))equip(p);
  }
- if(m<6)return;
+ if(m<Mode.GunGame)return;
  const end=(id:number)=>{g.winner=id;g.phase=2};
- if(m===6){
+ if(m===Mode.GunGame){
    const leader=[...active].sort((a,b)=>b.k-a.k)[0];
    if(leader&&(leader.k>=6||t>=4200))end(leader.id);
  }
- if(m===7){
+ if(m===Mode.Infection){
    const held=(team:number)=>g.ps.some(p=>!p.online&&p.team===team&&(g.grace.get(p.id)??0)>t);
    if(!active.some(p=>p.team===0)&&(!held(0)||t>=4200))end(1);
    else if(t>=4200)end(0);
@@ -42,7 +43,7 @@ export function advance(g:Game){
      else if(active.length>1)active[0].team=1;
    }
  }
- if(m===8){
+ if(m===Mode.CaptureFlag){
    for(const [side,f] of g.flags.entries()){
      const home=()=>Object.assign(f,f.home,{carrier:0,reset:0});
      const carrier=active.find(p=>p.id===f.carrier);
@@ -64,7 +65,7 @@ export function advance(g:Game){
    }
    if(t>=4200){const d=g.flags[0].score-g.flags[1].score;end(d===0?-1:d>0?0:1)}
  }
- if(m===9){
+ if(m===Mode.LastStanding){
    const alive=active.filter(p=>!p.dead);
    if(t<4200&&alive.length<=1&&g.ps.some(p=>!p.online&&!p.dead&&(g.grace.get(p.id)??0)>t))return;
    if((g.contested&&alive.length<=1)||!alive.length||t>=4200)end(alive.length===1?alive[0].id:-1);

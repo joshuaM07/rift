@@ -1,8 +1,8 @@
 {
   "name": "rift",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "private": true,
+  "description": "Multiplayer 2D arena shooter on Cloudflare Workers and Durable Objects",
   "scripts": {
     "build": "tsc && vite build",
     "dev": "npm run build && wrangler dev",

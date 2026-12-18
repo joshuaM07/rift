@@ -1,3 +1,4 @@
+import {Mode} from "./modes.ts";
 
 
 
@@ -73,7 +74,7 @@ export class Room {
     const g=this.game;
     if(!this.publicRoom || this.intermission || g.phase===1 || this.peers.size<2)return;
     g.arena=g.phase===2?(g.arena+1)%this.rotation:Math.floor(Math.random()*this.rotation);
-    g.mode=1;
+    g.mode=Mode.Mayhem;
     g.start(0,1,3);
     for(const peer of this.peers.values())this.sync(peer);
     this.run();
@@ -187,7 +188,8 @@ export class Room {
       if(m.type==="side"&&!this.publicRoom&&g.phase!==1&&[-1,0,1].includes(m.side))g.ps.find(p=>p.id===id)!.preferred=m.side;
       if (m.type === "start" && !this.publicRoom && id === g.host && g.phase !== 1) {
         g.arena = [1,2,3,4].includes(m.arena) ? m.arena : 0;
-        g.mode = [1,2,3,4,5,6,7,8,9].includes(m.mode) ? m.mode : 0;
+        // Island Hunt runs only in the public queue room.
+        g.mode = Number.isInteger(m.mode) && m.mode > Mode.Classic && m.mode < Mode.Hunt ? m.mode : Mode.Classic;
         g.unlimited=m.unlimited===true;
         g.start(m.bots, m.difficulty, m.chaos);
         for (const w of this.peers.values()) this.sync(w);

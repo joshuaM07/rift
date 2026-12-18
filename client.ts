@@ -1,3 +1,4 @@
+import {Mode,modeNames as modes,teamModes} from "./modes.ts";
 import { speeds, delays } from "./game.ts";
 import {deployment} from "./forecast.ts";
 
@@ -5,8 +6,8 @@ import {deployment} from "./forecast.ts";
 import {skies,field} from "./panorama.ts";
 import {portals,nodes,liftsByMap,sector as region,ringSize} from "./frontiers.ts";
 const scars:number[][]=[];
-const teams=(m:number)=>[5,7,8,10].includes(m);
-const sides=(m:number)=>m===7?["Survivors","Infected"]:factions;
+const teams=(m:number)=>teamModes.includes(m);
+const sides=(m:number)=>m===Mode.Infection?["Survivors","Infected"]:factions;
 
 import {kits,hidden} from "./arsenal.ts";
 import {gearArt,trace} from "./kitArt.ts";
@@ -128,7 +129,6 @@ let huntFeedTimer=0;
 let watchOnly=false,observing=false;
 type ArenaInfo={queue:number[],waits:number[],gaps:number[][],score:number[],round:number};
 let hunt:ArenaInfo|undefined;
-const modes = ["Classic Riot", "Total Mayhem", "Crown Chase", "Rift Rush", "Core Heist", "Core Siege","Gun Game","Infection","Capture the Flag","Last Pilot Standing","Island Hunt"];
 const board = el("board");
 el("record").textContent = record();
 let trail = career().trail;
@@ -449,7 +449,7 @@ function showScore() {
     c.fillStyle = "#60d9ff";
     c.fillRect(x / 18 - 1, y / 18, 2, (end - y) / 18);
   }
-  if (state.mode === 3) {
+  if (state.mode === Mode.Rush) {
     const b = beacon(state.t, state.arena);
     dot(b, "#ffe068", 7);
     dot({ x: b.nx, y: b.ny }, "#fff", 4);
@@ -496,7 +496,7 @@ function showScore() {
   board.append(stats,chart);
   const caption = document.createElement("small");
   caption.textContent =
-    hunt?"Infected +5 • Mana +8 • Rift +1 • Rival +1 • Team kill −3":state.mode === 5 ? "W • Wardens (cyan)     R • Ravagers (red)     ◎ • Core" :
+    hunt?"Infected +5 • Mana +8 • Rift +1 • Rival +1 • Team kill −3":state.mode === Mode.Siege ? "W • Wardens (cyan)     R • Ravagers (red)     ◎ • Core" :
     state.core ? "PINK   Core   •   GREEN   Extraction   •   RED   Rival" :
     "BLUE   Lift   •   GOLD   Vault    •    PURPLE   Gate    •    RED   Rival";
   board.append(caption);
@@ -614,7 +614,7 @@ function receive(m: any) {
   el("room").hidden = false;
   if (!menu.hidden) {
     const sorted = ranked(state.ps);
-    if(state.mode===9||state.mode===6)sorted.sort((a,b)=>Number(b.id===state.winner)-Number(a.id===state.winner));
+    if(state.mode===Mode.LastStanding||state.mode===Mode.GunGame)sorted.sort((a,b)=>Number(b.id===state.winner)-Number(a.id===state.winner));
     const quick=!local && /^QUICKPLAY[1-5]$/.test(code.value.toUpperCase());
     el("start").hidden=quick;
     el("mode").hidden = quick || m.host !== id || !!local;
@@ -630,7 +630,7 @@ function receive(m: any) {
     bots.selectedIndex = Math.max(0, Math.min(bots.selectedIndex, seats));
     Array.from(bots.options).forEach((o, i) => (o.disabled = i > seats));
     if (m.phase === 2 && previous.phase !== 2 && !m.full) {
-      const won = teams(state.mode) ? p.team === state.winner : state.mode>=6?p.id===state.winner: sorted[0].id === id;
+      const won = teams(state.mode) ? p.team === state.winner : state.mode>=Mode.GunGame?p.id===state.winner: sorted[0].id === id;
       sound(won ? "win" : "loss");
       if (sorted.length > 1) {
         const before = career();
@@ -644,7 +644,7 @@ function receive(m: any) {
     }
     el("heading").textContent =
       m.phase === 2
-        ? state.mode>=5&&state.winner<0?"Draw":teams(state.mode)?sides(state.mode)[state.winner] + " win"
+        ? state.mode>=Mode.Siege&&state.winner<0?"Draw":teams(state.mode)?sides(state.mode)[state.winner] + " win"
         : sorted.length === 1
           ? "Practice complete"
           : sorted[0].name + " wins"
@@ -656,7 +656,7 @@ function receive(m: any) {
       medal.textContent = best.best
         ? "Longest streak • " + best.name + " × " + best.best
         : "No eliminations";
-      if (state.mode === 5) {
+      if (state.mode === Mode.Siege) {
         const breaker = [...sorted].sort((a,b)=>b.coreDamage-a.coreDamage)[0];
         medal.textContent = state.bases.map((b,i)=>factions[i]+" "+b.hp+" HP").join(" • ") +
           (breaker.coreDamage ? "  •  Top raid: "+breaker.name+" "+breaker.coreDamage : "") +
@@ -896,7 +896,7 @@ function hazards(t: number, w: number, h: number) {
     }
     ctx.restore();
   }
-  if (state.mode !== 3) return;
+  if (state.mode !== Mode.Rush) return;
   const b = beacon(state.t, state.arena),
     col =
       state.control < 0
@@ -1093,8 +1093,8 @@ function compass(w: number, h: number) {
   let best = Infinity;
   for(const [i,f] of (state.flags||[]).entries())dot(f,i?"#ff506c":"#42ffea",5);
   if(hunt&&!state.mana&&!state.titan)dot(beacon(state.t,state.arena),"#ffda43",6);
-  if(state.mode===9)dot({x:5760,y:2304},"#fff",4);
-  if (state.mode === 3) dot(beacon(state.t, state.arena), "#ffe068", 5);
+  if(state.mode===Mode.LastStanding)dot({x:5760,y:2304},"#fff",4);
+  if (state.mode === Mode.Rush) dot(beacon(state.t, state.arena), "#ffe068", 5);
   for (const p of state.ps) {
     if (!p.online || p.dead || concealed(p)) continue;
     if (p.id === state.crown) crown = p;
@@ -1154,7 +1154,7 @@ function compass(w: number, h: number) {
   for(const p of state.ps)if(p.asc>state.t&&!p.dead)dot(p,"#ffe44a",6);
   if (state.titan) dot(state.titan,"#ff8c35",5);
   if (marker) dot(marker,"#ffdf49",4);
-  dot(me, state.mode === 5 ? "#ffffff" : "#76ffeb", 3.5);
+  dot(me, state.mode === Mode.Siege ? "#ffffff" : "#76ffeb", 3.5);
   label(
     (state.arena>=2?region.bind(null,state.arena):state.arena ? sectorName : zone)(me.x, me.y) + "  ◆ " + me.gems,
     x + mw / 2,
@@ -2251,7 +2251,7 @@ function frame(t: number) {
   }
   if(reviewing){reviewing=false;menu.hidden=false;return}
   const u = Math.min(1, Math.max(0, (t - stepAt) / 50));
-  const watching=state.mode===9&&me.dead?state.ps.find(p=>p.online&&!p.dead):null;
+  const watching=state.mode===Mode.LastStanding&&me.dead?state.ps.find(p=>p.online&&!p.dead):null;
   const pose = watching?{...watching}:
     localPrev && dist(me, localPrev) < 110
       ? {
@@ -2443,7 +2443,7 @@ function frame(t: number) {
     ctx.restore();
   }
   if (state.core) heistWorld(t);
-  if (state.mode === 5) fortress(el("still").checked ? 0 : t);
+  if (state.mode === Mode.Siege) fortress(el("still").checked ? 0 : t);
   for (const b of state.fields) {
     const black = b.g === 5,
       r = black ? 245 : 226;
@@ -2795,7 +2795,7 @@ function frame(t: number) {
   box(47, 53, 1.49 * Math.min(100,Math.max(0, me.h)), 8, me.h <= 30 ? "#ff5465" : "#87f878");
   box(47, 71, 1.49 * me.fuel, 7, cyan);
   for (let i = 1; i < 5; i++) box(47 + 29.8 * i, 53, 2, 8, opaque, 0);
-  const overtime = state.mode===5 && state.t>=4200;
+  const overtime = state.mode===Mode.Siege && state.t>=4200;
   const seconds = Math.max(0, Math.ceil(((hunt?7200:overtime ? 4800 : 4200) - state.t) / 20));
   const order = ranked(state.ps);
   box(w / 2 - 77, 12, 154, 49, opaque, 12);
@@ -2804,7 +2804,7 @@ function frame(t: number) {
       ":" +
       String(seconds % 60).padStart(2, "0") +
       (hunt?"":"   •   ") +
-      (hunt?"":state.mode===6?me.k+" / 6":state.mode===7?sides(7)[me.team]:state.mode===8?factions[me.team]+" "+state.flags[me.team].score+"–"+state.flags[1-me.team].score:state.mode===9?state.ps.filter(p=>p.online&&!p.dead).length+" alive":state.mode===5 ? factions[me.team] : points(me) + " / 15"),
+      (hunt?"":state.mode===Mode.GunGame?me.k+" / 6":state.mode===Mode.Infection?sides(Mode.Infection)[me.team]:state.mode===Mode.CaptureFlag?factions[me.team]+" "+state.flags[me.team].score+"–"+state.flags[1-me.team].score:state.mode===Mode.LastStanding?state.ps.filter(p=>p.online&&!p.dead).length+" alive":state.mode===Mode.Siege ? factions[me.team] : points(me) + " / 15"),
     w / 2,
     32,
     15,
@@ -2827,15 +2827,15 @@ function frame(t: number) {
     label(goal+" • "+Math.round(dist(me,target)/18)+"m"+(gap?" • "+Math.ceil(gap[1]/20)+"s":""),w/2,78,11);
     if(!state.mana&&!state.titan)objectiveArrow(w,h,b,"#ffd846");
   }
-  if(state.mode===9&&!me.dead&&Math.hypot(me.x-5760,me.y-2304)>ringSize(state.t)-360)
+  if(state.mode===Mode.LastStanding&&!me.dead&&Math.hypot(me.x-5760,me.y-2304)>ringSize(state.t)-360)
     label((me.x>5760?"◀ ":"▶ ")+"SAFE ZONE "+(me.y>2304?"↑":"↓"),w/2,98,15);
-  if(state.mode===8){
+  if(state.mode===Mode.CaptureFlag){
     const f=state.flags[1-me.team],target=f.carrier===id?state.flags[me.team]:f;
     label((target.x>me.x?"▶ ":"◀ ")+(target===f?"STEAL":"RETURN")+"  "+Math.round(dist(me,target)/18)+"m",w/2,99,13);
   }
-  if (state.mode === 3) rushHud(w, h);
+  if (state.mode === Mode.Rush) rushHud(w, h);
   if (state.core) heistHud(w, h);
-  if (state.mode === 5) {
+  if (state.mode === Mode.Siege) {
     const home = state.bases[me.team];
     const danger = state.t - home.hit < 65;
     box(w/2-92,64,184,37,opaque,8);
