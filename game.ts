@@ -56,7 +56,7 @@ export const guns = [
 ];
 export const powers = ["Blink", "Reversal", "Overdrive","Cloak","Gravity flip","Decoy","Time field"];
 export const ammo = [0, 3, 9, 5, 1, 1];
-const speeds = [76, 29, 60, 0, 32, 31],
+export const speeds = [76, 29, 60, 0, 32, 31],
   delays = [2, 15, 12, 24, 18, 18];
 export const idle = {
   n: 0,
@@ -574,6 +574,12 @@ export class Game {
     if(this.arena===2)safe=safe.filter(s=>s.y<2700);
     if (!safe.length) safe = [{ x: 148, y: 679 }];
     const live = this.ps.filter((o) => o !== p && !o.dead && o.online && o.x);
+    if(this.mode===10){
+      // Spread teammates along the platform so a single blast cannot wipe a spawn stack.
+      safe=safe.flatMap(b=>[0,-80,80,-160,160].map(dx=>({x:b.x+dx,y:b.y})))
+        .filter(b=>this.l.clear(b.x,b.y)&&this.l.solid(b.x,b.y+22));
+      if(!safe.length)safe=[{x:148,y:679}];
+    }
     const home = this.bases[p.team]||this.flags[p.team]?.home;
     if (home) {
       const rows = this.ps.length>8 ? [0,-58] : [0];
@@ -585,7 +591,7 @@ export class Game {
     const score = (b: Point) => {
       if(this.mode===10){
         const target=this.mana||this.titan||beacon(this.t,this.arena);
-        return -Math.abs(dist(b,target)-620)-(live.some(o=>o.team!==p.team&&dist(o,b)<400)?5000:0);
+        return -Math.abs(dist(b,target)-620)-(live.some(o=>dist(o,b)<75)?3500:0)-(live.some(o=>o.team!==p.team&&dist(o,b)<400)?5000:0);
       }
       if (this.mode === 3) {
         const d = dist(b, beacon(this.t, this.arena));

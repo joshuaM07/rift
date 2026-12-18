@@ -1,3 +1,4 @@
+import { speeds, delays } from "./game.ts";
 import {deployment} from "./forecast.ts";
 
 
@@ -569,7 +570,7 @@ function receive(m: any) {
   if(hunt){
     setGallery(!active);
     if(observing)galleryStatus(hunt);
-    if(active&&m.full)say(factions[active.team]+" • Friendly fire ON • Team kill −3");
+    if(active&&m.full)say(factions[active.team]+" • Highest score wins • Rival +1 / Ally −3");
   }
   el("standDown").hidden=!hunt||!active;
   const p=active||(observing?observer:undefined);
@@ -696,6 +697,16 @@ function receive(m: any) {
   }
   if (!board.hidden && performance.now()-lastBoard >= 150) showScore();
   updateAccess();
+  // Blend predicted muzzle paths into confirmed projectiles without moving hitboxes.
+  for(const [uid,q] of handoff)if(arrival-q.t>140)handoff.delete(uid);
+  if(!local&&traces.length)for(const s of m.shots){
+    if(s.id!==id||s.bounce||previous.shots.some(o=>o.uid===s.uid))continue;
+    const q=traces.find(q=>q.g===s.g&&Math.cos(q.a-Math.atan2(s.w,s.v))>.999);
+    if(!q)continue;
+    const d=Math.min(q.end,30+speeds[q.g]*Math.max(0,arrival-q.start)/50);
+    const x=q.x+Math.cos(q.a)*d-s.x,y=q.y+Math.sin(q.a)*d-s.y;
+    if(Math.hypot(x,y)<260)handoff.set(s.uid,{x,y,t:arrival});
+  }
   for (const e of m.events || []) effect(e);
   if(m.phase!==1) el("review").hidden=m.phase!==2 || !hasHighlight() || el("still").checked || !el("killcam").checked;
 }
@@ -1161,7 +1172,12 @@ let jumpQueued = false,
   touch = matchMedia("(pointer: coarse)").matches,
   dir = 0,
   boost = false;
+// Local visuals only. Server snapshots own impacts, damage and ammo.
+let nextFlash=0, reportUntil=0;
+const handoff=new Map<number,{x:number,y:number,t:number}>();
+const traces:{x:number,y:number,a:number,g:number,start:number,end:number,n:number}[]=[];
 function reset() {
+  handoff.clear();traces.length=0;nextFlash=0;reportUntil=0;
   jumpQueued = false;
   tap = false;
   fingers.clear();
@@ -1344,6 +1360,18 @@ setInterval(() => {
   } else if (ws?.readyState === 1 && ws.bufferedAmount < 4096) {
     remember();
     send({ ...input, type: "input" });
+    const now=performance.now(),g=me.g;
+    if(input.f&&!me.dead&&lock.hidden&&!me.ritual&&state.mana?.owner!==id&&now>=nextFlash&&
+      me.delay<=pending.length+1){
+      nextFlash=now+50*(me.asc>state.t||me.mutGun===g&&me.mutant>=0?Math.ceil(delays[g]*.7):delays[g]);
+      effect(["fire",me.x,me.y,g,id,input.a,"preview"]);
+      for(const k of g===2?[-.21,-.14,-.07,0,.07,.14,.21]:me.mutant===4&&me.mutGun===g?[-.11,0,.11]:[0]){
+        const a=input.a+k;
+        let end=0;
+        while(end<(g===3?900:speeds[g]*5)&&!land.solid(me.x+Math.cos(a)*end,me.y+Math.sin(a)*end))end+=4;
+        traces.push({x:me.x,y:me.y,a,g,start:now,end,n:input.n});
+      }
+    }
     pending.push({ ...input });
     if (pending.length > 8) pending.shift();
     if (!me.dead && lock.hidden&&!me.ritual&&state.mana?.owner!==id) move(me, input, land,state.t,state.unlimited,state.living);
@@ -1363,12 +1391,27 @@ const falls:Fall[]=[];
 const recoil = new Map<number, number>();
 function effect([kind, x, y, z, name, angle, sourceX, sourceY, detail]: any[]) {
   const now = performance.now();
-  if(kind==="ko"&&observing){
+  if(kind==="fire"&&name===id&&!local&&sourceX!=="preview"){
+    const n=traces.find(q=>q.g===z)?.n;
+    if(n!==undefined){
+      for(let i=traces.length-1;i>=0;i--)if(traces[i].n===n)traces.splice(i,1);
+      return;
+    }
+    if(me){x=me.x;y=me.y}
+  }
+  if(kind==="ko"&&observing&&(sourceX===id||now>=reportUntil)){
     const ticker=el("huntFeed");
-    ticker.textContent=sourceX===id?"Eliminated by "+z+" • Back in line":z+"   ✦   "+name;
+    if(sourceX===id){
+      reportUntil=now+4800;
+      const cause=detail?title(detail):"ELIMINATED";
+      const weapon=detail?.g!=null?" • "+guns[detail.g]:"";
+      const from=detail?.fromX;
+      ticker.textContent=cause+weapon+(angle?" • "+z:detail?.owner===id?" • Self":"")+
+        (from==null?"":from<x?"  ← left":"  right →");
+    }else ticker.textContent=z+"   ✦   "+name;
     ticker.hidden=false;
     clearTimeout(huntFeedTimer);
-    huntFeedTimer=window.setTimeout(()=>ticker.hidden=true,3600);
+    huntFeedTimer=window.setTimeout(()=>ticker.hidden=true,sourceX===id?4800:2600);
   }
   if(kind==="soul"){
     if(!z||z===id){say(name);sound(!z?"riftcall":"chain")}
@@ -2524,6 +2567,16 @@ function frame(t: number) {
     pilot(visible, t);
     ctx.globalAlpha=1;
   }
+  for(let i=traces.length-1;i>=0;i--){
+    const q=traces[i],age=t-q.start;
+    const d=q.g===3?q.end:Math.min(q.end,30+speeds[q.g]*Math.max(0,age)/50);
+    if(age>250||q.n<=(state.ps.find(p=>p.id===id)?.ack??0)){traces.splice(i,1);continue}
+    ctx.save();ctx.translate(q.x,q.y);ctx.rotate(q.a);
+    ctx.globalAlpha=Math.max(0,1-Math.max(0,age-120)/130);
+    const len=q.g===3?d:Math.min(59,d);
+    ctx.fillStyle=tint[q.g];ctx.fillRect(d-len,-2,len,4);
+    ctx.fillStyle="#fff";ctx.fillRect(d-len,-1,len,2);ctx.restore();
+  }
   for (const shot of state.shots) {
     if (
       Math.abs(shot.x - cx) > w / scale / 2 + 250 ||
@@ -2536,7 +2589,9 @@ function frame(t: number) {
     );
     if (!local) drawnShots.set(s.uid, s);
     ctx.save();
-    ctx.translate(s.x, s.y);
+    const shift=handoff.get(s.uid);
+    const weight=shift?Math.max(0,1-(t-shift.t)/140):0;
+    ctx.translate(s.x+(shift?.x??0)*weight,s.y+(shift?.y??0)*weight);
     ctx.rotate(Math.atan2(s.w, s.v));
     const trail = ctx.createLinearGradient(-56, 0, 0, 0);
     trail.addColorStop(0, "#ff924800");
@@ -2765,10 +2820,11 @@ function frame(t: number) {
   );
   if(hunt){
     const b=beacon(state.t,state.arena);
-    const goal=state.mana?"CAPTURE MANA +8":state.titan?"HUNT INFECTED +5":"HOLD RIFT +1";
+    const target=state.mana||state.titan||b;
+    const goal=state.mana?"ABSORB 4s • +8":state.titan?"KILL INFECTED • +5":"HOLD RIFT • +1 / 4s";
     const gap=hunt.gaps.filter(([side])=>side===me!.team).sort((a,b)=>a[1]-b[1])[0];
-    box(w/2-82,63,164,22,opaque,7);
-    label(goal+(gap?" • "+Math.ceil(gap[1]/20)+"s":""),w/2,78,11);
+    box(w/2-103,63,206,22,opaque,7);
+    label(goal+" • "+Math.round(dist(me,target)/18)+"m"+(gap?" • "+Math.ceil(gap[1]/20)+"s":""),w/2,78,11);
     if(!state.mana&&!state.titan)objectiveArrow(w,h,b,"#ffd846");
   }
   if(state.mode===9&&!me.dead&&Math.hypot(me.x-5760,me.y-2304)>ringSize(state.t)-360)
@@ -2940,7 +2996,7 @@ function wideView(){viewX=W/2;viewY=H/2;magnification=1;following=false}
 function setGallery(on:boolean){
   if(on===observing)return;
   observing=on;gallery.hidden=!on;document.body.classList.toggle("spectating",on);
-  reset();pending=[];pointers.clear();wideView();skipFilm();board.hidden=true;
+  reset();pending=[];pointers.clear();wideView();if(on)followFight();skipFilm();board.hidden=true;
   el("huntFeed").hidden=true;
   if(!on&&hunt){
     const side=state.ps.find(p=>p.id===id)?.team;
@@ -2967,7 +3023,19 @@ function galleryStatus(h:ArenaInfo){
 function galleryScale(){
   const z=Math.min((innerWidth-18)/W,Math.max(80,innerHeight-126)/H)*magnification;
   if(following){
-    const focus=state.mana||state.titan||state.ps[0];
+    const live=state.ps;
+    if(performance.now()>cutAt||!live.some(p=>p.id===subject)){
+      const target=state.mana||state.titan||beacon(state.t,state.arena);
+      let best=-Infinity;
+      for(const p of live){
+        const score=(performance.now()-(recoil.get(p.id)??-Infinity)<600?3:0)+
+          live.filter(o=>o.team!==p.team&&dist(o,p)<640).length*2+
+          (dist(p,target)<550?2:0)+(p.id===subject?.5:0);
+        if(score>best){best=score;subject=p.id}
+      }
+      cutAt=performance.now()+2400;
+    }
+    const focus=drawnPilots.get(subject)||live.find(p=>p.id===subject)||state.titan||state.mana;
     if(focus){viewX=focus.x;viewY=focus.y}
   }
   const limit=(v:number,l:number,r:number)=>r>=l/2?l/2:Math.max(r,Math.min(l-r,v));
@@ -2983,7 +3051,12 @@ function zoomView(f:number,x=innerWidth/2,y=innerHeight/2){
 el("plus").onclick=()=>zoomView(1.7);
 el("minus").onclick=()=>zoomView(1/1.7);
 el("wide").onclick=wideView;
-el("follow").onclick=()=>{following=true;magnification=16};
+let cutAt=0,subject=-1;
+function followFight(){
+  following=true;cutAt=0;
+  magnification=Math.max(innerWidth/1560,innerHeight/900)/Math.min((innerWidth-18)/W,Math.max(80,innerHeight-126)/H);
+}
+el("follow").onclick=followFight;
 gallery.onwheel=e=>{e.preventDefault();zoomView(e.deltaY<0?1.25:.8,e.clientX,e.clientY)};
 gallery.onpointerdown=e=>{
   if((e.target as HTMLElement).closest("button"))return;

@@ -1039,20 +1039,21 @@ const joinHunt=(room,id,watch=false)=>room.enter(player(id,"Pilot"+id,id%8,id%5)
 test("Hunt starts solo with 4v4 and puts real players before bots",()=>{
  const g=new Game(),h=new Hunt(g);
  joinHunt(h,1);joinHunt(h,2,true);
+ assert.equal(new Set(g.ps.map(p=>p.x+","+p.y)).size,8);
  assert.equal(g.ps.filter(p=>p.bot).length,7);
  assert.equal(g.ps.filter(p=>p.team===1).length,4);
  assert.ok(!h.active(2)&&!h.queue.length);
  h.enqueue(2);assert.equal(g.ps.filter(p=>p.bot).length,6);
  assert.equal(new Set(g.ps.filter(p=>!p.bot).map(p=>p.team)).size,2);
 });
-test("Human FIFO replaces the dead only after 300 ticks, with no bot shortcuts",()=>{
+test("Human FIFO replaces the dead only after 100 ticks, with no bot shortcuts",()=>{
  const g=new Game(),h=new Hunt(g);
  for(let i=1;i<=10;i++)joinHunt(h,i);
  assert.deepEqual(h.queue,[9,10]);const victim=g.ps[0],team=victim.team;
  victim.safe=0;g.hurt(victim,-1,999,0,0);h.step();
  assert.equal(g.ps.length,7);assert.deepEqual(h.queue,[9,10,victim.id]);
  for(const p of g.ps)p.safe=999;
- for(let i=0;i<299;i++)h.step();
+ for(let i=0;i<99;i++)h.step();
  assert.equal(g.ps.length,7);h.step();
  assert.equal(g.ps.length,8);assert.equal(g.ps.find(p=>p.id===9).team,team);
  assert.deepEqual(h.queue,[10,victim.id]);
@@ -1072,10 +1073,11 @@ test("Hunt keeps live seats, queue and outstanding penalties across maps",()=>{
  const a=g.arena;h.leave(2);g.t=roundTicks-1;g.huntScore=[1,8];
  assert.equal(h.step(),true);assert.equal(g.arena,(a+1)%5);
  assert.deepEqual(h.queue,[9]);assert.equal(g.ps.length,7);assert.equal(g.phase,1);
- assert.deepEqual(g.huntScore,[0,0]);assert.equal(h.info().gaps[0][1],299);
+ assert.deepEqual(g.huntScore,[0,0]);assert.equal(h.info().gaps[0][1],99);
 });
 test("Hunt reconnect preserves a seat, watch-only never auto deploys",()=>{
  const g=new Game(),h=new Hunt(g);joinHunt(h,1);joinHunt(h,2,true);
+ assert.equal(new Set(g.ps.map(p=>p.x+","+p.y)).size,8);
  h.disconnect(1);h.step();h.reconnect(1);assert.ok(h.active(1));
  h.disconnect(1);h.clock+=160;h.step();assert.ok(!h.active(1));h.reconnect(1);
  assert.ok(!h.active(1)&&!h.active(2));assert.deepEqual(h.queue,[]);
@@ -1110,7 +1112,7 @@ test("Hunt carries round progress through a KO but strips temporary power",()=>{
  const p=g.ps.find(p=>p.id===1);
  Object.assign(p,{rank:2,xp:70,k:6,skill:5,mutant:2,mutGun:0,asc:110,safe:0});
  g.hurt(p,-1,999,0,0);h.step();assert.ok(!h.active(1));
- h.clock+=300;h.fill();
+ h.clock+=100;h.fill();
  const q=g.ps.find(p=>p.id===1);
  assert.deepEqual([q.rank,q.xp,q.k,q.skill,q.mutant,q.deaths,q.asc,q.h],[2,70,6,5,2,1,0,100]);
  g.t=roundTicks-1;h.step();
@@ -1124,7 +1126,7 @@ test("Repeated eight-seat wipes admit the oldest eligible wave and leave observe
    const expected=h.queue.slice(0,8);
    for(const pilot of g.ps){pilot.safe=0;g.hurt(pilot,-1,999,0,0)}
    h.step();assert.equal(g.ps.length,0);
-   for(let i=0;i<299;i++)h.step();
+   for(let i=0;i<99;i++)h.step();
    assert.equal(g.ps.length,0);h.step();
    assert.deepEqual(g.ps.map(p=>p.id),expected);
    assert.equal(new Set([...h.queue,...g.ps.map(p=>p.id)]).size,20);

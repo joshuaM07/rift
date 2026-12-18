@@ -2,7 +2,7 @@ import {Game,player,type Pilot} from "./game.ts";
 import {Brain,botName} from "./bots.ts";
 import {beacon} from "./rush.ts";
 
-export const roundTicks=7200, vacancy=300;
+export const roundTicks=7200, vacancy=100;
 type Ticket={pilot:Pilot,online:boolean,eligible:number,grace:number,activity:number};
 type Seat={team:number,id:number,ready:number};
 export class Hunt{

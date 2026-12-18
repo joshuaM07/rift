@@ -215,7 +215,7 @@ export class Room {
           d: m.d,
           a: m.a,
           j: m.j,
-          f: m.f,
+          f: m.f || !!(prev?.f && prev.n > (g.ps.find(p=>p.id===id)?.ack??0)),
           e: m.e || !!prev?.e,
           dive: m.dive === true,
           melee:m.melee===true || !!prev?.melee,
@@ -325,7 +325,7 @@ export class Room {
       }
       if(changed){this.lean.base={};this.broadcast.base={}}
       this.galleryEvents.push(...frame.events);
-      const publish=changed||this.galleryTick+4<=g.t||this.galleryTick>g.t;
+      const publish=changed||this.galleryTick+2<=g.t||this.galleryTick>g.t;
       let active:string|undefined,summary:string|undefined;
       for(const w of this.peers.values()){
         if(this.viewers.has(w)){

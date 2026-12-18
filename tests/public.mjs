@@ -37,9 +37,9 @@ const start=a.state.t;
 const interval=setInterval(()=>{
  for(const w of clients)if(w.state.ps.some(p=>p.id===w.id))w.post({type:"input",d:0,a:0,n:w.frames,f:false,j:false,q:false,e:false});
 },60);
-await wait(16600);clearInterval(interval);
+await wait(6600);clearInterval(interval);
 for(const w of clients)assert.equal(w.readyState,1);
-assert.ok(a.state.t-start>=300);assert.ok(!a.state.hunt.queue.includes(a.id));
+assert.ok(a.state.t-start>=100);assert.ok(!a.state.hunt.queue.includes(a.id));
 assert.ok(!a.state.hunt.queue.includes(clients[8].id)||a.state.hunt.queue.indexOf(clients[8].id)>0);
 console.log("24 clients • tick",a.state.t,"queue",a.state.hunt.queue,"watch frames",clients[15].frames,"active frames",clients[1].frames);
 clients.forEach(w=>w.close());
